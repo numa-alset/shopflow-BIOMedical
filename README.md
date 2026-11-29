@@ -42,7 +42,11 @@ shopflow-BIOMedical/
 │   ├── orders/         # Orders and order items
 │   ├── products/       # Products, variants, and stock thresholds
 │   └── shopify/        # Shopify API client, sync, and webhooks
-├── config/             # Django project settings and root URLs
+├── config/
+│   ├── settings/       # Base, development, and production settings
+│   ├── urls.py         # Django root URL configuration
+│   ├── asgi.py
+│   └── wsgi.py
 ├── frontend/           # React and Vite dashboard
 ├── db.sqlite3          # Local SQLite database
 ├── manage.py
