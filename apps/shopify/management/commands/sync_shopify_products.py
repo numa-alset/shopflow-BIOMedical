@@ -1,3 +1,6 @@
+
+# manual Shopify product synchronization.
+
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.shopify.services.product_sync import sync_products
