@@ -115,13 +115,18 @@ $env:SHOPIFY_CLIENT_SECRET="your-shopify-client-secret"
 $env:SHOPIFY_API_VERSION="2026-10"
 ```
 
-Optional Django settings:
+Django settings:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DJANGO_SECRET_KEY` | Development-only key | Django secret key; set a strong value in production |
+| `DJANGO_SECRET_KEY` | Local development fallback | Required in production; use a strong secret |
 | `DJANGO_DEBUG` | `true` | Set to `false` in production |
-| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Comma-separated allowed hostnames |
+| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Comma-separated hosts; required in production |
+| `POSTGRES_DB` | Not set | Required PostgreSQL database name in production |
+| `POSTGRES_USER` | Not set | Required PostgreSQL username in production |
+| `POSTGRES_PASSWORD` | Not set | Required PostgreSQL password in production |
+| `POSTGRES_HOST` | Not set | Required PostgreSQL hostname in production |
+| `POSTGRES_PORT` | `5432` | PostgreSQL port in production |
 | `SHOPIFY_WEBHOOK_BASE_URL` | Empty | Public HTTPS base URL used when registering webhooks |
 
 Frontend environment variables:
@@ -254,7 +259,7 @@ python manage.py test apps.shopify.tests.test_shopify_integration
 - Replace `DJANGO_SECRET_KEY` with a persistent secret.
 - Set `DJANGO_DEBUG=false`.
 - Restrict `DJANGO_ALLOWED_HOSTS` to production domains.
-- Replace SQLite with a managed database if the deployment requires concurrent writes or high availability.
+- Configure `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_HOST`; production settings use PostgreSQL.
 - Use HTTPS for the Shopify webhook base URL.
 - Configure Django and Vite static/deployment hosting separately.
 - Keep Shopify credentials in environment variables or a secret manager; do not commit them to source control.

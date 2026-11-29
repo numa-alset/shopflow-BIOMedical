@@ -1,4 +1,50 @@
+import os
+
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F401,F403
 
 
 DEBUG = False
+
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be configured in production."
+    )
+
+_allowed_hosts = [
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
+if not _allowed_hosts or "*" in _allowed_hosts:
+    raise ImproperlyConfigured(
+        "DJANGO_ALLOWED_HOSTS must contain explicit production hosts."
+    )
+ALLOWED_HOSTS = _allowed_hosts
+
+_required_database_settings = (
+    "POSTGRES_DB",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_HOST",
+)
+_missing_database_settings = [
+    name for name in _required_database_settings if not os.getenv(name, "").strip()
+]
+if _missing_database_settings:
+    raise ImproperlyConfigured(
+        "Production PostgreSQL settings must be configured: "
+        + ", ".join(_missing_database_settings)
+    )
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ["POSTGRES_DB"],
+        "USER": os.environ["POSTGRES_USER"],
+        "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+        "HOST": os.environ["POSTGRES_HOST"],
+        "PORT": os.getenv("POSTGRES_PORT") or "5432",
+    }
+}
