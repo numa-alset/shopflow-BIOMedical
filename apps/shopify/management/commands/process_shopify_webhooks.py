@@ -14,7 +14,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--limit",
             type=int,
-            default=50,
+            default=10,
             help="Maximum number of events to process per cycle.",
         )
 
