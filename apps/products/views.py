@@ -1,7 +1,7 @@
 from django.db.models import F
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
@@ -28,8 +28,6 @@ class ProductViewSet(ModelViewSet):
     ordering = ["-created_at"]
 
     def get_permissions(self):
-        if self.action in ["list", "retrieve"]:
-            return [AllowAny()]
         return [IsAdminUser()]
 
 
@@ -47,8 +45,6 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
     ordering = ["sku"]
 
     def get_permissions(self):
-        if self.action in ["list", "retrieve", "low_stock", "out_of_stock"]:
-            return [AllowAny()]
         return [IsAdminUser()]
 
     @action(detail=False, methods=["get"], url_path="low-stock")

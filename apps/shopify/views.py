@@ -1,6 +1,6 @@
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import status
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils import timezone
@@ -104,8 +104,7 @@ def shopify_webhook_receiver(request):
 
 
 class ShopifyConnectionTestView(APIView):
-    permission_classes = [AllowAny]
-    # permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
 
     def post(self, request):
         try:

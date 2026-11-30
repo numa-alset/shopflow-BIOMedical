@@ -123,6 +123,12 @@ class ProductSelectorTests(TestCase):
 class ProductInventoryAPITests(APITestCase):
 
     def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="inventory-admin",
+            email="inventory-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_authenticate(user=self.admin)
         self.product = Product.objects.create(
             shopify_product_id="gid://shopify/Product/300",
             name="Inventory Product",
@@ -209,13 +215,24 @@ class ProductInventoryAPITests(APITestCase):
             ["OUT-SKU"],
         )
 
-    def test_admin_can_update_minimum_stock(self):
-        user = get_user_model().objects.create_superuser(
-            username="inventory-admin",
-            email="inventory-admin@example.com",
+    def test_anonymous_user_cannot_access_inventory(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get(reverse("product-variant-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_non_staff_user_cannot_access_inventory(self):
+        user = get_user_model().objects.create_user(
+            username="regular-inventory-user",
             password="test-password",
         )
         self.client.force_authenticate(user=user)
+        response = self.client.get(reverse("product-variant-list"))
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_can_update_minimum_stock(self):
+        self.client.force_authenticate(user=self.admin)
         url = reverse(
             "product-variant-update-minimum-stock",
             args=[self.low_variant.id],
