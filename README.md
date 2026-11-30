@@ -5,6 +5,7 @@ ShopFlow BIOMedical is a full-stack inventory and order dashboard built with Dja
 ## Features
 
 - JWT-based account registration and login
+- Shop records and owner/admin/staff memberships for shop-scoped access
 - Shopify product and variant synchronization
 - Shopify order synchronization
 - Inventory levels and configurable minimum stock values
@@ -39,6 +40,7 @@ ShopFlow BIOMedical is a full-stack inventory and order dashboard built with Dja
 shopflow-BIOMedical/
 ├── apps/
 │   ├── accounts/       # User registration and JWT authentication
+├── shops/          # Shopify shops, memberships, and roles
 │   ├── orders/         # Orders and order items
 │   ├── products/       # Products, variants, and stock thresholds
 │   └── shopify/        # Shopify API client, sync, and webhooks
@@ -165,6 +167,12 @@ Synchronize existing Shopify products and variants:
 python manage.py sync_shopify_products
 ```
 
+When multiple shops are configured, select one explicitly:
+
+```powershell
+python manage.py sync_shopify_products --shop-id 1
+```
+
 Shopify orders and products can also be synchronized through the application's integration services as implemented by the webhook handlers.
 
 ### Webhooks
@@ -209,14 +217,22 @@ python manage.py process_shopify_webhooks --watch --interval 5 --limit 10
 | `POST` | `/api/auth/register/` | Public |
 | `POST` | `/api/auth/login/` | Public |
 | `POST` | `/api/auth/token/refresh/` | Public |
-| `GET` | `/api/products/` | Public |
-| `GET` | `/api/products/variants/` | Public |
-| `GET` | `/api/products/variants/low-stock/` | Public |
-| `GET` | `/api/products/variants/out-of-stock/` | Public |
-| `PATCH` | `/api/products/variants/{id}/minimum-stock/` | Admin |
-| `GET` | `/api/orders/` | Public |
-| `POST` | `/api/shopify/test-connection/` | Public |
+| `GET` | `/api/shops/` | Authenticated |
+| `GET` | `/api/products/` | Shop member |
+| `GET` | `/api/products/variants/` | Shop member |
+| `GET` | `/api/products/variants/low-stock/` | Shop member |
+| `GET` | `/api/products/variants/out-of-stock/` | Shop member |
+| `PATCH` | `/api/products/variants/{id}/minimum-stock/` | Shop owner/admin |
+| `GET` | `/api/orders/` | Shop member |
+| `POST` | `/api/shopify/test-connection/` | Shop owner/admin |
 | `POST` | `/api/shopify/webhooks/` | Shopify HMAC |
+
+Product, inventory, and order API requests are restricted to the active shop
+membership. If a user belongs to multiple active shops, pass the desired
+`shop_id` as a query parameter; users with a single active membership can omit
+it. Staff can read shop data, while owners and admins can make changes.
+Create shops and assign memberships through Django admin. Existing records
+without a shop assignment are not returned by shop-scoped API endpoints.
 
 ### Authentication
 

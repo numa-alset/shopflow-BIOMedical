@@ -15,7 +15,6 @@ class Order(models.Model):
 
     shopify_order_id = models.CharField(
         max_length=100,
-        unique=True,
     )
 
     customer_email = models.EmailField(blank=True)
@@ -49,8 +48,28 @@ class Order(models.Model):
 
     updated_at = models.DateTimeField(auto_now=True)
 
+    shop = models.ForeignKey(
+        "shops.Shop",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="orders",
+    )
+
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "shopify_order_id"],
+                condition=models.Q(shop__isnull=False),
+                name="unique_shop_order_external_id",
+            ),
+            models.UniqueConstraint(
+                fields=["shopify_order_id"],
+                condition=models.Q(shop__isnull=True),
+                name="unique_legacy_order_external_id",
+            ),
+        ]
 
     def __str__(self):
         return f"Shopify Order {self.shopify_order_id}"

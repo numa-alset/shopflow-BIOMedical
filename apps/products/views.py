@@ -1,9 +1,11 @@
-from django.db.models import F
+from django.db.models import F, Prefetch
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
+
+from apps.shops.permissions import ShopMembershipPermission, ShopWritePermission
 
 from .models import Product, ProductVariant
 from .serializers import (
@@ -19,7 +21,6 @@ from .services.product_service import (
 
 
 class ProductViewSet(ModelViewSet):
-    queryset = Product.objects.prefetch_related("variants").all()
     serializer_class = ProductSerializer
 
     filterset_fields = ["status"]
@@ -27,12 +28,30 @@ class ProductViewSet(ModelViewSet):
     ordering_fields = ["created_at", "name", "status"]
     ordering = ["-created_at"]
 
+    def get_queryset(self):
+        shop = getattr(self.request, "shop", None)
+        if shop is None:
+            return Product.objects.none()
+        return Product.objects.filter(shop=shop).prefetch_related(
+            Prefetch(
+                "variants",
+                queryset=ProductVariant.objects.filter(shop=shop),
+            )
+        )
+
     def get_permissions(self):
-        return [IsAdminUser()]
+        permission = (
+            ShopMembershipPermission
+            if self.request.method in SAFE_METHODS
+            else ShopWritePermission
+        )
+        return [permission()]
+
+    def perform_create(self, serializer):
+        serializer.save(shop=self.request.shop)
 
 
 class ProductVariantViewSet(ReadOnlyModelViewSet):
-    queryset = ProductVariant.objects.select_related("product").all()
     serializer_class = ProductVariantSerializer
     filterset_fields = ["product", "sku"]
     search_fields = ["sku", "title", "product__name"]
@@ -44,13 +63,25 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
     ]
     ordering = ["sku"]
 
+    def get_queryset(self):
+        shop = getattr(self.request, "shop", None)
+        if shop is None:
+            return ProductVariant.objects.none()
+        return (
+            ProductVariant.objects
+            .filter(shop=shop, product__shop=shop)
+            .select_related("product")
+        )
+
     def get_permissions(self):
-        return [IsAdminUser()]
+        if self.action == "update_minimum_stock":
+            return [ShopWritePermission()]
+        return [ShopMembershipPermission()]
 
     @action(detail=False, methods=["get"], url_path="low-stock")
     def low_stock(self, request):
         variants = self.filter_queryset(
-            ProductVariant.objects.select_related("product").filter(
+            self.get_queryset().filter(
                 inventory_quantity__gt=0,
                 minimum_stock__isnull=False,
                 inventory_quantity__lt=F("minimum_stock"),
@@ -67,7 +98,7 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
     @action(detail=False, methods=["get"], url_path="out-of-stock")
     def out_of_stock(self, request):
         variants = self.filter_queryset(
-            ProductVariant.objects.select_related("product").filter(
+            self.get_queryset().filter(
                 inventory_quantity__lte=0
             )
         )
@@ -88,6 +119,7 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
             variant = update_variant_minimum_stock(
                 variant_id=int(pk),
                 minimum_stock=serializer.validated_data["minimum_stock"],
+                shop_id=self.request.shop.pk,
             )
         except ProductVariantNotFoundError:
             return Response(

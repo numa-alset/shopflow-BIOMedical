@@ -121,9 +121,9 @@ query GetProductVariants(
 
 class ShopifyProductService:
 
-    def __init__(self, client=None):
+    def __init__(self, client=None, shop=None):
 
-        self.client = client or ShopifyClient()
+        self.client = client or ShopifyClient(shop=shop)
 
     def _get_all_variants(self, product):
 
@@ -280,10 +280,11 @@ class ShopifyProductService:
 
 class ProductSyncService:
 
-    def __init__(self, product_service=None):
+    def __init__(self, product_service=None, shop=None):
 
+        self.shop = shop
         self.product_service = (
-            product_service or ShopifyProductService()
+            product_service or ShopifyProductService(shop=shop)
         )
 
     @staticmethod
@@ -380,7 +381,8 @@ class ProductSyncService:
             product, product_created = (
                 Product.objects.update_or_create(
                     shopify_product_id=shopify_product["id"],
-                    defaults=product_defaults,
+                    shop=self.shop,
+                    defaults={**product_defaults, "shop": self.shop},
                 )
             )
 
@@ -399,7 +401,11 @@ class ProductSyncService:
                 variant, variant_created = (
                     ProductVariant.objects.update_or_create(
                         shopify_variant_id=shopify_variant["id"],
-                        defaults=variant_defaults,
+                        shop=self.shop,
+                        defaults={
+                            **variant_defaults,
+                            "shop": self.shop,
+                        },
                     )
                 )
 
@@ -462,29 +468,29 @@ class ProductSyncService:
 # PUBLIC FUNCTIONS
 # ==================================================
 
-def get_shopify_products():
+def get_shopify_products(shop=None):
 
-    service = ShopifyProductService()
+    service = ShopifyProductService(shop=shop)
 
     return service.get_products()
 
 
-def get_shopify_product(product_id):
+def get_shopify_product(product_id, shop=None):
 
-    service = ShopifyProductService()
+    service = ShopifyProductService(shop=shop)
 
     return service.get_product(product_id)
 
 
-def sync_products():
+def sync_products(shop=None):
 
-    service = ProductSyncService()
+    service = ProductSyncService(shop=shop)
 
     return service.sync_products()
 
 
-def sync_product(shopify_product):
+def sync_product(shopify_product, shop=None):
 
-    service = ProductSyncService()
+    service = ProductSyncService(shop=shop)
 
     return service.sync_product(shopify_product)

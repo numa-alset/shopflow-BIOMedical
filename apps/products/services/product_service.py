@@ -15,6 +15,7 @@ class InvalidMinimumStockError(Exception):
 def update_variant_minimum_stock(
     variant_id: int,
     minimum_stock: int | None,
+    shop_id: int | None = None,
 ) -> ProductVariant:
     """
     Update the ERP-managed minimum stock for a Shopify variant.
@@ -23,12 +24,10 @@ def update_variant_minimum_stock(
     if minimum_stock is not None and minimum_stock < 0:
         raise InvalidMinimumStockError("Minimum stock cannot be negative.")
 
-    variant = (
-        ProductVariant.objects
-        .select_for_update()
-        .filter(id=variant_id)
-        .first()
-    )
+    variants = ProductVariant.objects.select_for_update().filter(id=variant_id)
+    if shop_id is not None:
+        variants = variants.filter(shop_id=shop_id)
+    variant = variants.first()
 
     if variant is None:
         raise ProductVariantNotFoundError("Product variant not found.")

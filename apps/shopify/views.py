@@ -1,10 +1,11 @@
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import status
-from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from django.utils import timezone
+from django.shortcuts import get_object_or_404
 
+from apps.shops.models import Shop
+from apps.shops.permissions import ShopWritePermission
 from apps.shopify.models import ShopifyWebhookEvent
 from .client import ShopifyAPIError, ShopifyClient
 
@@ -78,12 +79,20 @@ def shopify_webhook_receiver(request):
             status=400,
         )
 
+    shop = get_object_or_404(
+        Shop,
+        domain__iexact=shop_domain.strip(),
+        is_active=True,
+    )
+
     event, created = ShopifyWebhookEvent.objects.get_or_create(
         webhook_id=webhook_id,
+        shop=shop,
         defaults={
             "topic": topic,
             "shop_domain": shop_domain,
             "payload": payload,
+            "shop": shop,
         },
         )
 
@@ -104,11 +113,11 @@ def shopify_webhook_receiver(request):
 
 
 class ShopifyConnectionTestView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [ShopWritePermission]
 
     def post(self, request):
         try:
-            shop = ShopifyClient().test_connection()
+            shop = ShopifyClient(shop=request.shop).test_connection()
         except ImproperlyConfigured as error:
             return Response(
                 {"connected": False, "error": str(error)},

@@ -13,6 +13,9 @@ logger = logging.getLogger(__name__)
 
 class OrderSyncService:
 
+    def __init__(self, shop=None):
+        self.shop = shop
+
     @transaction.atomic
     def sync_order(self, shopify_order):
         if not isinstance(shopify_order, dict):
@@ -40,7 +43,9 @@ class OrderSyncService:
 
         order, created = Order.objects.get_or_create(
             shopify_order_id=shopify_order_id,
+            shop=self.shop,
             defaults={
+                "shop": self.shop,
                 "customer_email": customer_email,
                 "currency": currency,
                 "total": total,
@@ -58,7 +63,8 @@ class OrderSyncService:
         variants = {
             variant.shopify_variant_id: variant
             for variant in ProductVariant.objects.filter(
-                shopify_variant_id__in=variant_ids
+                shop=self.shop,
+                shopify_variant_id__in=variant_ids,
             )
         }
         for variant_id in sorted(variant_ids - variants.keys()):

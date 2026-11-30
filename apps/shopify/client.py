@@ -13,9 +13,9 @@ class ShopifyAPIError(Exception):
 
 class ShopifyClient:
 
-    def __init__(self):
+    def __init__(self, shop=None):
 
-        self.shop = self._get_shop_domain()
+        self.shop = self._get_shop_domain(shop)
 
         self.client_id = settings.SHOPIFY_CLIENT_ID
         self.client_secret = settings.SHOPIFY_CLIENT_SECRET
@@ -36,9 +36,14 @@ class ShopifyClient:
         )
 
     @staticmethod
-    def _get_shop_domain():
+    def _get_shop_domain(shop=None):
 
-        shop = settings.SHOPIFY_SHOP.strip().lower()
+        if shop is None:
+            shop = settings.SHOPIFY_SHOP
+        elif hasattr(shop, "domain"):
+            shop = shop.domain
+
+        shop = shop.strip().lower()
 
         if shop.endswith(".myshopify.com"):
             domain = shop

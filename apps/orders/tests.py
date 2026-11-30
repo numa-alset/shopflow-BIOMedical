@@ -8,6 +8,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .models import Order, OrderItem
+from apps.shops.models import Shop, ShopMembership
 
 
 class OrderModelTests(TestCase):
@@ -44,10 +45,25 @@ class OrderModelTests(TestCase):
 class OrderListAPITests(APITestCase):
     def setUp(self):
         self.url = reverse("order-list")
+        self.shop = Shop.objects.create(
+            name="Order Shop",
+            domain="order-shop.myshopify.com",
+        )
         Order.objects.create(
             shopify_order_id="order-security-test",
             customer_email="private@example.com",
             total=Decimal("25.00"),
+            shop=self.shop,
+        )
+        self.other_shop = Shop.objects.create(
+            name="Other Order Shop",
+            domain="other-order-shop.myshopify.com",
+        )
+        Order.objects.create(
+            shopify_order_id="other-order-security-test",
+            customer_email="other-private@example.com",
+            total=Decimal("15.00"),
+            shop=self.other_shop,
         )
 
     def test_anonymous_user_cannot_list_orders(self):
@@ -66,11 +82,16 @@ class OrderListAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_staff_user_can_list_orders(self):
+    def test_shop_member_can_list_only_their_orders(self):
         user = get_user_model().objects.create_superuser(
             username="order-admin",
             email="order-admin@example.com",
             password="test-password",
+        )
+        ShopMembership.objects.create(
+            user=user,
+            shop=self.shop,
+            role=ShopMembership.Role.ADMIN,
         )
         self.client.force_authenticate(user=user)
 
@@ -78,3 +99,20 @@ class OrderListAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data[0]["customer_email"], "private@example.com")
+        self.assertEqual(len(response.data), 1)
+
+    def test_member_cannot_select_another_shops_orders(self):
+        user = get_user_model().objects.create_user(
+            username="order-staff",
+            password="test-password",
+        )
+        ShopMembership.objects.create(
+            user=user,
+            shop=self.shop,
+            role=ShopMembership.Role.STAFF,
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.get(self.url, {"shop_id": self.other_shop.pk})
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

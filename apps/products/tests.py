@@ -5,6 +5,7 @@ from rest_framework.test import APITestCase
 from django.urls import reverse
 
 from apps.products.models import Product, ProductVariant
+from apps.shops.models import Shop, ShopMembership
 from apps.products.selector.product_selector import (
     get_active_products,
     get_low_stock_variants,
@@ -129,11 +130,21 @@ class ProductInventoryAPITests(APITestCase):
             password="test-password",
         )
         self.client.force_authenticate(user=self.admin)
+        self.shop = Shop.objects.create(
+            name="Inventory Shop",
+            domain="inventory-shop.myshopify.com",
+        )
+        ShopMembership.objects.create(
+            user=self.admin,
+            shop=self.shop,
+            role=ShopMembership.Role.OWNER,
+        )
         self.product = Product.objects.create(
             shopify_product_id="gid://shopify/Product/300",
             name="Inventory Product",
             slug="inventory-product",
             status="ACTIVE",
+            shop=self.shop,
         )
         self.normal_variant = ProductVariant.objects.create(
             shopify_variant_id="variant-normal",
@@ -143,6 +154,7 @@ class ProductInventoryAPITests(APITestCase):
             price="25.00",
             inventory_quantity=20,
             minimum_stock=10,
+            shop=self.shop,
         )
         self.low_variant = ProductVariant.objects.create(
             shopify_variant_id="variant-low",
@@ -152,6 +164,7 @@ class ProductInventoryAPITests(APITestCase):
             price="15.00",
             inventory_quantity=5,
             minimum_stock=10,
+            shop=self.shop,
         )
         self.out_variant = ProductVariant.objects.create(
             shopify_variant_id="variant-out",
@@ -161,6 +174,7 @@ class ProductInventoryAPITests(APITestCase):
             price="12.00",
             inventory_quantity=0,
             minimum_stock=10,
+            shop=self.shop,
         )
 
     def test_product_detail_includes_variants_and_stock_status(self):
@@ -248,3 +262,61 @@ class ProductInventoryAPITests(APITestCase):
         self.low_variant.refresh_from_db()
         self.assertEqual(self.low_variant.minimum_stock, 15)
         self.assertEqual(self.low_variant.stock_status, "low_stock")
+
+    def test_staff_membership_lists_only_their_shop_products(self):
+        user = get_user_model().objects.create_user(
+            username="inventory-staff",
+            password="test-password",
+        )
+        ShopMembership.objects.create(
+            user=user,
+            shop=self.shop,
+            role=ShopMembership.Role.STAFF,
+        )
+        other_shop = Shop.objects.create(
+            name="Other Shop",
+            domain="other-inventory-shop.myshopify.com",
+        )
+        other_product = Product.objects.create(
+            shopify_product_id="gid://shopify/Product/301",
+            name="Other Shop Product",
+            slug="other-shop-product",
+            shop=other_shop,
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.get(reverse("product-list"))
+        other_shop_response = self.client.get(
+            reverse("product-list"),
+            {"shop_id": other_shop.pk},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [product["id"] for product in response.data],
+            [self.product.pk],
+        )
+        self.assertEqual(other_shop_response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertNotIn(other_product.pk, [product["id"] for product in response.data])
+
+    def test_staff_membership_cannot_update_minimum_stock(self):
+        user = get_user_model().objects.create_user(
+            username="inventory-readonly-staff",
+            password="test-password",
+        )
+        ShopMembership.objects.create(
+            user=user,
+            shop=self.shop,
+            role=ShopMembership.Role.STAFF,
+        )
+        self.client.force_authenticate(user=user)
+        response = self.client.patch(
+            reverse(
+                "product-variant-update-minimum-stock",
+                args=[self.low_variant.id],
+            ),
+            {"minimum_stock": 15},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

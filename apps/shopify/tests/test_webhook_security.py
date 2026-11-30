@@ -6,9 +6,17 @@ import json
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from apps.shops.models import Shop
+
 
 @override_settings(SHOPIFY_CLIENT_SECRET="test-secret")
 class ShopifyWebhookSecurityTests(TestCase):
+
+    def setUp(self):
+        Shop.objects.create(
+            name="Webhook Test Shop",
+            domain="example.myshopify.com",
+        )
 
     def generate_signature(self, body):
         digest = hmac.new(

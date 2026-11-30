@@ -58,6 +58,11 @@ def process_webhook_event(event):
     )
 
     try:
+        if event.shop_id is None or not event.shop.is_active:
+            raise ShopifyWebhookProcessingError(
+                "Webhook event is not associated with an active shop."
+            )
+
         if event.topic in (PRODUCT_CREATE_TOPIC, PRODUCT_UPDATE_TOPIC):
             return handle_product_change(event)
 
@@ -96,7 +101,7 @@ def handle_order_create(event):
         event.id,
     )
 
-    service = OrderSyncService()
+    service = OrderSyncService(shop=event.shop)
 
     order = service.sync_order(event.payload)
 
@@ -124,7 +129,7 @@ def handle_product_change(event):
     )
 
     # Retrieve the latest product, including its variants.
-    shopify_product = get_shopify_product(product_gid)
+    shopify_product = get_shopify_product(product_gid, shop=event.shop)
 
     if not shopify_product:
         raise ShopifyWebhookProcessingError(
@@ -132,7 +137,7 @@ def handle_product_change(event):
         )
 
     # Reuse the existing synchronization service.
-    result = sync_product(shopify_product)
+    result = sync_product(shopify_product, shop=event.shop)
 
     logger.info(
         "Product synchronized successfully: %s",
@@ -164,7 +169,7 @@ def handle_inventory_update(event):
         "Inventory update received. Synchronizing all Shopify products."
     )
 
-    result = sync_products()
+    result = sync_products(shop=event.shop)
 
     logger.info(
         "Product synchronization completed: %s",
