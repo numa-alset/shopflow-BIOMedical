@@ -1,13 +1,16 @@
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.shortcuts import get_object_or_404
 
+from apps.shops.domain import normalize_shop_domain
 from apps.shops.models import Shop
 from apps.shops.permissions import ShopWritePermission
 from apps.shopify.models import ShopifyWebhookEvent
-from .client import ShopifyAPIError, ShopifyClient
+from apps.shops.services import check_shop_connection, disconnect_shop
+
+from .client import ShopifyAPIError
 
 import json
 import logging
@@ -78,22 +81,22 @@ def shopify_webhook_receiver(request):
             status=400,
         )
 
-    shop = get_object_or_404(
-        Shop,
-        domain__iexact=shop_domain.strip(),
-        is_active=True,
-    )
+    try:
+        normalized_domain = normalize_shop_domain(shop_domain)
+    except ValidationError:
+        return JsonResponse({"error": "Invalid shop domain"}, status=400)
+
+    shop = get_object_or_404(Shop, domain=normalized_domain, is_active=True)
 
     event, created = ShopifyWebhookEvent.objects.get_or_create(
         webhook_id=webhook_id,
         shop=shop,
         defaults={
             "topic": topic,
-            "shop_domain": shop_domain,
+            "shop_domain": normalized_domain,
             "payload": payload,
-            "shop": shop,
         },
-        )
+    )
 
     if not created:
         logger.info(
@@ -112,20 +115,32 @@ def shopify_webhook_receiver(request):
 
 
 class ShopifyConnectionTestView(APIView):
+    """Health check: call Shopify and record the shop's connection state."""
+
     permission_classes = [ShopWritePermission]
 
     def post(self, request):
         try:
-            shop = ShopifyClient(shop=request.shop).test_connection()
-        except ImproperlyConfigured as error:
+            shop = check_shop_connection(request.shop)
+        except ImproperlyConfigured:
             return Response(
-                {"connected": False, "error": str(error)},
+                {"connected": False, "error": "Shopify integration is not configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        except ShopifyAPIError as error:
+        except ShopifyAPIError:
             return Response(
-                {"connected": False, "error": str(error)},
+                {"connected": False, "error": "Shopify request failed."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
         return Response({"connected": True, "shop": shop})
+
+
+class ShopifyDisconnectView(APIView):
+    """Forget the shop's stored Shopify access token."""
+
+    permission_classes = [ShopWritePermission]
+
+    def post(self, request):
+        disconnect_shop(request.shop)
+        return Response({"connected": False})

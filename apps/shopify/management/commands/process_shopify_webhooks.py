@@ -1,6 +1,8 @@
 # python manage.py process_shopify_webhooks --watch
 import time
 
+from django.utils import timezone
+
 from django.core.management.base import BaseCommand
 
 from apps.shopify.models import ShopifyWebhookEvent
@@ -59,11 +61,13 @@ class Command(BaseCommand):
 
                         event.processed = True
                         event.processing_error = ""
+                        event.processed_at = timezone.now()
 
                         event.save(
                             update_fields=[
                                 "processed",
                                 "processing_error",
+                                "processed_at",
                             ]
                         )
 

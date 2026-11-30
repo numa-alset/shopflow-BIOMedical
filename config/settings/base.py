@@ -5,6 +5,13 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+try:  # Load a local .env file when python-dotenv is installed.
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - optional convenience dependency
+    load_dotenv = None
+if load_dotenv is not None:
+    load_dotenv(BASE_DIR / ".env")
+
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "").strip()
 ALLOWED_HOSTS = [
     host.strip()
@@ -90,6 +97,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.DefaultPagination",
+    "PAGE_SIZE": 50,
+    "DEFAULT_FILTER_BACKENDS": [
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
@@ -109,10 +122,10 @@ SHOPIFY_CLIENT_ID = os.getenv("SHOPIFY_CLIENT_ID", "")
 SHOPIFY_CLIENT_SECRET = os.getenv("SHOPIFY_CLIENT_SECRET", "")
 SHOPIFY_API_VERSION = os.getenv("SHOPIFY_API_VERSION", "2026-10")
 SHOPIFY_WEBHOOK_BASE_URL = os.getenv("SHOPIFY_WEBHOOK_BASE_URL", "")
-SHOPIFY_TOKEN_ENCRYPTION_KEY = os.getenv(
-    "SHOPIFY_TOKEN_ENCRYPTION_KEY",
-    SECRET_KEY,
-)
+# Dedicated key for encrypting stored shop access tokens. It intentionally
+# does NOT fall back to DJANGO_SECRET_KEY: rotating the Django secret must not
+# make stored Shopify tokens undecryptable.
+SHOPIFY_TOKEN_ENCRYPTION_KEY = os.getenv("SHOPIFY_TOKEN_ENCRYPTION_KEY", "").strip()
 
 # Shared console logging for Django and application modules.
 LOGGING = {

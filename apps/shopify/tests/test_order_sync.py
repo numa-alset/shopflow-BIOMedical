@@ -6,12 +6,14 @@ from django.test import TestCase
 from apps.orders.models import Order
 from apps.products.models import Product, ProductVariant
 from apps.shopify.services.order_sync import OrderSyncService
+from apps.shops.models import Shop
 
 
 class OrderSyncServiceTests(TestCase):
 
     def setUp(self):
-        self.service = OrderSyncService()
+        self.shop = Shop.objects.create(name="Order Shop", domain="order-shop")
+        self.service = OrderSyncService(shop=self.shop)
         self.payload = {
             "id": 456,
             "admin_graphql_api_id": "gid://shopify/Order/456",
@@ -31,6 +33,7 @@ class OrderSyncServiceTests(TestCase):
 
     def test_syncs_order_and_matches_local_variant(self):
         product = Product.objects.create(
+            shop=self.shop,
             shopify_product_id="gid://shopify/Product/1",
             name="Current product name",
             slug="current-product",
@@ -102,3 +105,15 @@ class OrderSyncServiceTests(TestCase):
         self.assertEqual(first_order.pk, second_order.pk)
         self.assertEqual(Order.objects.count(), 1)
         self.assertEqual(first_order.items.count(), 1)
+
+    def test_requires_a_shop(self):
+        with self.assertRaises(ValueError):
+            OrderSyncService(shop=None)
+
+    def test_same_order_id_in_two_shops_creates_two_orders(self):
+        other_shop = Shop.objects.create(name="Second", domain="second-shop")
+        self.service.sync_order(self.payload)
+        OrderSyncService(shop=other_shop).sync_order(self.payload)
+
+        self.assertEqual(Order.objects.count(), 2)
+        self.assertEqual(Order.objects.filter(shop=other_shop).count(), 1)

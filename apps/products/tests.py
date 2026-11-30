@@ -1,3 +1,4 @@
+import os
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework import status
@@ -10,7 +11,7 @@ from apps.products.selector.product_selector import (
     get_active_products,
     get_low_stock_variants,
     get_out_of_stock_variants,
-    get_product_by_sku,
+    get_variant_by_sku,
 )
 
 
@@ -67,13 +68,17 @@ class ProductVariantStockStatusTests(TestCase):
 class ProductSelectorTests(TestCase):
 
     def setUp(self):
+        self.shop = Shop.objects.create(name="Selector Shop", domain="selector-shop")
+        self.other_shop = Shop.objects.create(name="Other Shop", domain="other-shop")
         self.active_product = Product.objects.create(
+            shop=self.shop,
             shopify_product_id="gid://shopify/Product/200",
             name="Active Product",
             slug="active-product",
             status="ACTIVE",
         )
         self.inactive_product = Product.objects.create(
+            shop=self.shop,
             shopify_product_id="gid://shopify/Product/201",
             name="Draft Product",
             slug="draft-product",
@@ -93,14 +98,29 @@ class ProductSelectorTests(TestCase):
 
     def test_get_active_products_filters_by_status(self):
         self.assertQuerySetEqual(
-            get_active_products(),
+            get_active_products(self.shop),
             [self.active_product],
         )
 
-    def test_get_product_by_sku_returns_matching_variant(self):
+    def test_get_variant_by_sku_returns_matching_variant(self):
         variant = self.create_variant(self.active_product, "SKU-1", 10)
 
-        self.assertEqual(get_product_by_sku("SKU-1"), variant)
+        self.assertEqual(get_variant_by_sku(self.shop, "SKU-1"), variant)
+        self.assertIsNone(get_variant_by_sku(self.other_shop, "SKU-1"))
+
+    def test_selectors_never_return_other_shops_data(self):
+        foreign = Product.objects.create(
+            shop=self.other_shop,
+            shopify_product_id="gid://shopify/Product/200",
+            name="Foreign",
+            slug="active-product",
+        )
+        self.create_variant(foreign, "FOREIGN-LOW", 1, minimum=5)
+        self.create_variant(foreign, "FOREIGN-OUT", 0)
+
+        self.assertQuerySetEqual(get_active_products(self.shop), [self.active_product])
+        self.assertFalse(get_low_stock_variants(self.shop).exists())
+        self.assertFalse(get_out_of_stock_variants(self.shop).exists())
 
     def test_get_low_stock_variants_excludes_out_of_stock_and_unconfigured(self):
         low_stock = self.create_variant(self.active_product, "LOW", 4, minimum=5)
@@ -108,7 +128,7 @@ class ProductSelectorTests(TestCase):
         self.create_variant(self.active_product, "NO-MINIMUM", 4)
         self.create_variant(self.active_product, "NORMAL", 5, minimum=5)
 
-        self.assertQuerySetEqual(get_low_stock_variants(), [low_stock])
+        self.assertQuerySetEqual(get_low_stock_variants(self.shop), [low_stock])
 
     def test_get_out_of_stock_variants_includes_zero_and_negative_inventory(self):
         zero_stock = self.create_variant(self.active_product, "ZERO", 0)
@@ -116,7 +136,7 @@ class ProductSelectorTests(TestCase):
         self.create_variant(self.active_product, "IN-STOCK", 1)
 
         self.assertQuerySetEqual(
-            get_out_of_stock_variants(),
+            get_out_of_stock_variants(self.shop),
             [negative_stock, zero_stock],
         )
 
@@ -201,7 +221,7 @@ class ProductInventoryAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         inventory = {
             variant["sku"]: variant["inventory_quantity"]
-            for variant in response.data
+            for variant in response.data["results"]
         }
         self.assertEqual(inventory["NORMAL-SKU"], 20)
         self.assertEqual(inventory["LOW-SKU"], 5)
@@ -214,7 +234,7 @@ class ProductInventoryAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            [variant["sku"] for variant in response.data],
+            [variant["sku"] for variant in response.data["results"]],
             ["LOW-SKU"],
         )
 
@@ -225,7 +245,7 @@ class ProductInventoryAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            [variant["sku"] for variant in response.data],
+            [variant["sku"] for variant in response.data["results"]],
             ["OUT-SKU"],
         )
 
@@ -293,11 +313,11 @@ class ProductInventoryAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            [product["id"] for product in response.data],
+            [product["id"] for product in response.data["results"]],
             [self.product.pk],
         )
         self.assertEqual(other_shop_response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertNotIn(other_product.pk, [product["id"] for product in response.data])
+        self.assertNotIn(other_product.pk, [product["id"] for product in response.data["results"]])
 
     def test_staff_membership_cannot_update_minimum_stock(self):
         user = get_user_model().objects.create_user(
@@ -320,3 +340,38 @@ class ProductInventoryAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+class ProductCatalogIsReadOnlyTests(APITestCase):
+    """Shopify is the source of truth: the ERP must not create products."""
+
+    def test_owner_cannot_create_products_through_the_api(self):
+        shop = Shop.objects.create(name="RO", domain="ro-shop")
+        user = get_user_model().objects.create_user(username="ro", password="pw-123456")
+        ShopMembership.objects.create(user=user, shop=shop, role=ShopMembership.Role.OWNER)
+        self.client.force_authenticate(user=user)
+
+        response = self.client.post(
+            reverse("product-list"), {"name": "Local", "slug": "local"}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertFalse(Product.objects.exists())
+
+
+class SeedDemoDataTests(TestCase):
+    """The assignment's sample table must produce the expected stock statuses."""
+
+    def test_sample_data_statuses_and_idempotency(self):
+        from django.core.management import call_command
+
+        call_command("seed_demo_data", stdout=open(os.devnull, "w"))
+        call_command("seed_demo_data", stdout=open(os.devnull, "w"))
+
+        statuses = {v.sku: v.stock_status for v in ProductVariant.objects.all()}
+        self.assertEqual(statuses, {
+            "NL-ZELT-2P": "normal",          # 18 >= 15
+            "NL-LAMPE-01": "normal",         # 40 >= 20
+            "NL-FLASCHE-75": "low_stock",    # 3 < 50
+            "NL-KOCHER-X": "not_configured", # no minimum defined
+        })
+        self.assertEqual(Product.objects.count(), 4)

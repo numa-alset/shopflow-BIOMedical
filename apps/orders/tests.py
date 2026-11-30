@@ -98,8 +98,8 @@ class OrderListAPITests(APITestCase):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data[0]["customer_email"], "private@example.com")
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data["results"][0]["customer_email"], "private@example.com")
+        self.assertEqual(len(response.data["results"]), 1)
 
     def test_member_cannot_select_another_shops_orders(self):
         user = get_user_model().objects.create_user(

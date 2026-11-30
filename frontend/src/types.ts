@@ -49,3 +49,19 @@ export interface ShopifyConnection {
   shop?: Record<string, string>;
   error?: string;
 }
+
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface Shop {
+  id: number;
+  name: string;
+  domain: string;
+  role: "owner" | "admin" | "staff";
+  connection_status: "connected" | "disconnected" | "error";
+  last_checked_at: string | null;
+}

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+from .domain import normalize_shop_domain
 from .fields import EncryptedTextField
 
 
@@ -8,6 +9,7 @@ class Shop(models.Model):
     class ShopifyConnectionStatus(models.TextChoices):
         DISCONNECTED = "disconnected", "Disconnected"
         CONNECTED = "connected", "Connected"
+        ERROR = "error", "Error"
 
     name = models.CharField(max_length=255)
     domain = models.CharField(max_length=255, unique=True)
@@ -19,14 +21,19 @@ class Shop(models.Model):
         choices=ShopifyConnectionStatus.choices,
         default=ShopifyConnectionStatus.DISCONNECTED,
     )
+    shopify_last_checked_at = models.DateTimeField(null=True, blank=True)
+    shopify_last_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["name"]
 
+    def clean(self):
+        self.domain = normalize_shop_domain(self.domain)
+
     def save(self, *args, **kwargs):
-        self.domain = self.domain.strip().lower()
+        self.domain = normalize_shop_domain(self.domain)
         super().save(*args, **kwargs)
 
     def __str__(self):

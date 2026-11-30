@@ -13,7 +13,9 @@ logger = logging.getLogger(__name__)
 
 class OrderSyncService:
 
-    def __init__(self, shop=None):
+    def __init__(self, shop):
+        if shop is None:
+            raise ValueError("OrderSyncService requires a shop.")
         self.shop = shop
 
     @transaction.atomic
@@ -45,7 +47,6 @@ class OrderSyncService:
             shopify_order_id=shopify_order_id,
             shop=self.shop,
             defaults={
-                "shop": self.shop,
                 "customer_email": customer_email,
                 "currency": currency,
                 "total": total,

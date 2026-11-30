@@ -1,6 +1,3 @@
-from django.shortcuts import render
-
-# Create your views here.
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
 
@@ -9,8 +6,11 @@ from .serializers import ShopMembershipSerializer
 
 
 class ShopListView(ListAPIView):
+    """Shops the current user belongs to (used by the UI shop selector)."""
+
     permission_classes = [IsAuthenticated]
     serializer_class = ShopMembershipSerializer
+    pagination_class = None
 
     def get_queryset(self):
         return (

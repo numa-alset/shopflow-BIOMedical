@@ -1,9 +1,8 @@
 from django.db.models import F, Prefetch
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
+from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from apps.shops.permissions import ShopMembershipPermission, ShopWritePermission
 
@@ -20,10 +19,11 @@ from .services.product_service import (
 )
 
 
-class ProductViewSet(ModelViewSet):
-    serializer_class = ProductSerializer
+class ProductViewSet(ReadOnlyModelViewSet):
+    """Read-only catalog. Products are created and edited in Shopify only."""
 
-    filterset_fields = ["status"]
+    permission_classes = [ShopMembershipPermission]
+    serializer_class = ProductSerializer
     search_fields = ["name", "description", "slug", "shopify_product_id"]
     ordering_fields = ["created_at", "name", "status"]
     ordering = ["-created_at"]
@@ -39,21 +39,9 @@ class ProductViewSet(ModelViewSet):
             )
         )
 
-    def get_permissions(self):
-        permission = (
-            ShopMembershipPermission
-            if self.request.method in SAFE_METHODS
-            else ShopWritePermission
-        )
-        return [permission()]
-
-    def perform_create(self, serializer):
-        serializer.save(shop=self.request.shop)
-
 
 class ProductVariantViewSet(ReadOnlyModelViewSet):
     serializer_class = ProductVariantSerializer
-    filterset_fields = ["product", "sku"]
     search_fields = ["sku", "title", "product__name"]
     ordering_fields = [
         "inventory_quantity",

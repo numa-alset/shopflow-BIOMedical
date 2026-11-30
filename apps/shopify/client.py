@@ -3,9 +3,10 @@ from datetime import timedelta
 
 import requests
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils import timezone
 
+from apps.shops.domain import normalize_shop_domain
 from apps.shops.models import Shop
 
 
@@ -49,24 +50,12 @@ class ShopifyClient:
 
     @staticmethod
     def _get_shop_domain(shop):
-        shop = shop.strip().lower()
-
-        if shop.endswith(".myshopify.com"):
-            domain = shop
-        else:
-            domain = f"{shop}.myshopify.com"
-
-        pattern = (
-            r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-            r"\.myshopify\.com"
-        )
-
-        if not re.fullmatch(pattern, domain):
+        try:
+            return normalize_shop_domain(shop)
+        except ValidationError as error:
             raise ImproperlyConfigured(
-                "SHOPIFY_SHOP must be a valid Shopify store domain."
-            )
-
-        return domain
+                "Shop domain must be a valid Shopify store domain."
+            ) from error
 
     # --------------------------------------------------
     # ACCESS TOKEN
@@ -138,14 +127,10 @@ class ShopifyClient:
         self.shop_record.shopify_token_expires_at = (
             timezone.now() + timedelta(seconds=expires_in)
         )
-        self.shop_record.shopify_connection_status = (
-            Shop.ShopifyConnectionStatus.CONNECTED
-        )
         self.shop_record.save(
             update_fields=[
                 "shopify_access_token",
                 "shopify_token_expires_at",
-                "shopify_connection_status",
                 "updated_at",
             ]
         )

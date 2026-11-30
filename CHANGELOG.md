@@ -1,0 +1,30 @@
+# Changelog
+
+## [Unreleased] – staging
+
+### Fixed
+- Missing `shops` migration for token and connection fields.
+- Test discovery crash caused by `apps/shopify/tests.py` next to `apps/shopify/tests/`.
+- Dashboard returned 401 everywhere after API auth was enforced; added login and token refresh.
+- Webhooks for shops stored without `.myshopify.com` were rejected with 404.
+
+### Changed
+- Shop domains are normalized to `<store>.myshopify.com` (with data migration).
+- Token encryption key is independent of `DJANGO_SECRET_KEY` and required in production.
+- Product endpoints are read-only.
+- List endpoints are paginated; search and ordering enabled.
+- Product selectors and `OrderSyncService` require a shop.
+- Connection-test errors return generic messages.
+
+### Added
+- Shop connection health (`error` status, last checked, last error) and `POST /api/shopify/disconnect/`.
+- `seed_demo_data` management command.
+- Production HSTS, proxy SSL header, CSRF trusted origins settings.
+- `python-dotenv` support.
+- Docs: architecture, V2 roadmap.
+
+## V2-01 … V2-04
+- Settings split, security hardening, Shop model with encrypted credentials, shop-scoped data.
+
+## V1 (main)
+- Assignment submission: Shopify sync, minimum stock, low-stock views, order webhooks, tests, React dashboard.

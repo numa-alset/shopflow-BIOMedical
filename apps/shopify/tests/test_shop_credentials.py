@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -49,7 +50,7 @@ class ShopifyShopCredentialTests(TestCase):
         client = ShopifyClient(shop=self.shop)
         self.assertEqual(client.get_access_token(), "per-shop-secret-token")
 
-        with self.connection.cursor() as cursor:
+        with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT shopify_access_token FROM shops_shop WHERE id = %s",
                 [self.shop.pk],
@@ -61,10 +62,6 @@ class ShopifyShopCredentialTests(TestCase):
         self.assertEqual(
             self.shop.shopify_access_token,
             "per-shop-secret-token",
-        )
-        self.assertEqual(
-            self.shop.shopify_connection_status,
-            Shop.ShopifyConnectionStatus.CONNECTED,
         )
         self.assertGreater(
             self.shop.shopify_token_expires_at,

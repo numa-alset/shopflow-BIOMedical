@@ -118,3 +118,24 @@ class ShopifyConnectionPermissionTests(APITestCase):
         response = self.client.post(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+@override_settings(SHOPIFY_CLIENT_SECRET="shopify-test-secret")
+class WebhookShopLookupTests(APITestCase):
+    def test_shop_saved_with_bare_handle_still_receives_webhooks(self):
+        shop = Shop.objects.create(name="Bare", domain="bare-handle")
+        body = b'{"id": 1}'
+        digest = hmac.new(b"shopify-test-secret", body, hashlib.sha256).digest()
+
+        response = self.client.post(
+            reverse("shopify-webhook-receiver"),
+            data=body,
+            content_type="application/json",
+            HTTP_X_SHOPIFY_HMAC_SHA256=base64.b64encode(digest).decode(),
+            HTTP_X_SHOPIFY_TOPIC="orders/create",
+            HTTP_X_SHOPIFY_SHOP_DOMAIN="Bare-Handle.myshopify.com",
+            HTTP_X_SHOPIFY_WEBHOOK_ID="wh-1",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(ShopifyWebhookEvent.objects.get().shop, shop)

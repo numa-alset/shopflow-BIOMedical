@@ -1,6 +1,10 @@
 from django.urls import path
 
-from .views import ShopifyConnectionTestView, shopify_webhook_receiver
+from .views import (
+    ShopifyConnectionTestView,
+    ShopifyDisconnectView,
+    shopify_webhook_receiver,
+)
 
 
 urlpatterns = [
@@ -9,7 +13,12 @@ urlpatterns = [
         ShopifyConnectionTestView.as_view(),
         name="shopify-test-connection",
     ),
-     path(
+    path(
+        "disconnect/",
+        ShopifyDisconnectView.as_view(),
+        name="shopify-disconnect",
+    ),
+    path(
         "webhooks/",
         shopify_webhook_receiver,
         name="shopify-webhook-receiver",

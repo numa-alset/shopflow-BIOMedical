@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { fetchOrders, fetchProducts, fetchVariants, testShopifyConnection } from "./api";
 import type { Order, Product, ProductVariant } from "./types";
+import { AuthGate, useAuth } from "./auth";
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -38,6 +39,7 @@ function usePageTitle() {
 function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const title = usePageTitle();
+  const { shops, activeShop, selectShop, logout } = useAuth();
 
   return (
     <div className="app-shell">
@@ -48,9 +50,15 @@ function AppShell() {
           <span className="brand-name">shopflow<span>.</span></span>
         </Link>
         <div className="workspace-switcher">
-          <span className="workspace-avatar">S</span>
-          <span className="workspace-copy"><strong>Shopflow Store</strong><small>Workspace</small></span>
-          <ChevronDown size={15} className="muted-icon" />
+          <span className="workspace-avatar">{activeShop.name.charAt(0).toUpperCase()}</span>
+          <span className="workspace-copy">
+            {shops.length > 1 ? (
+              <select aria-label="Active shop" value={activeShop.id} onChange={(e) => selectShop(Number(e.target.value))}>
+                {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+              </select>
+            ) : <strong>{activeShop.name}</strong>}
+            <small>{activeShop.domain}</small>
+          </span>
         </div>
         <p className="nav-caption">WORKSPACE</p>
         <nav className="side-nav" aria-label="Main navigation">
@@ -78,9 +86,8 @@ function AppShell() {
             <Settings size={18} /><span>Settings</span>
           </NavLink>
           <div className="profile">
-            <span className="profile-avatar">SA</span>
-            <span className="profile-copy"><strong>Store administrator</strong><small>Workspace</small></span>
-            <ChevronDown size={15} className="muted-icon" />
+            <span className="profile-avatar">{activeShop.role.slice(0, 2).toUpperCase()}</span>
+            <span className="profile-copy"><strong>{activeShop.role.charAt(0).toUpperCase() + activeShop.role.slice(1)}</strong><button type="button" onClick={logout}>Sign out</button></span>
           </div>
         </div>
       </aside>
@@ -403,6 +410,8 @@ function connectionErrorMessage(error: unknown) {
 }
 
 function SettingsPage() {
+  const { activeShop } = useAuth();
+  const canManage = activeShop.role !== "staff";
   const connection = useMutation({ mutationFn: testShopifyConnection });
   const connectionFailed = connection.isError || connection.data?.connected === false;
   return (
@@ -413,7 +422,7 @@ function SettingsPage() {
         <div className="settings-connection">
           <span className={`connection-indicator ${connection.data?.connected ? "connected" : connectionFailed ? "disconnected" : ""}`} />
           <div><strong>{connection.isPending ? "Checking connection..." : connection.data?.connected ? "Connected" : connectionFailed ? "Connection failed" : "Not checked yet"}</strong><p>{connection.data?.connected ? "Your Shopify credentials are working." : connection.isError ? connectionErrorMessage(connection.error) : connection.data?.error ?? "Run a connection test to verify your Shopify credentials."}</p></div>
-          <button className="button button-primary" disabled={connection.isPending} onClick={() => connection.mutate()}>{connection.isPending ? <span className="button-spinner" /> : <Activity size={16} />}{connection.isPending ? "Testing..." : "Test connection"}</button>
+          <button className="button button-primary" disabled={connection.isPending || !canManage} title={canManage ? undefined : "Only owners and admins can test the connection"} onClick={() => connection.mutate()}>{connection.isPending ? <span className="button-spinner" /> : <Activity size={16} />}{connection.isPending ? "Testing..." : "Test connection"}</button>
         </div>
         <div className="settings-footnote"><CircleHelp size={15} /><span>Connection credentials are configured on the backend and are never shown here.</span></div>
       </section>
@@ -428,6 +437,7 @@ function NotFoundPage() {
 
 export default function App() {
   return (
+    <AuthGate>
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
@@ -438,5 +448,6 @@ export default function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
+    </AuthGate>
   );
 }

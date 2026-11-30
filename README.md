@@ -1,285 +1,172 @@
 # ShopFlow BIOMedical
 
-ShopFlow BIOMedical is a full-stack inventory and order dashboard built with Django REST Framework and React. It synchronizes Shopify products, inventory variants, and orders into a local SQLite database and provides a Vite-powered dashboard for reviewing catalog and stock information.
+A small ERP backend that connects a Shopify store to an internal warehouse view.
+Shopify is the source of truth for products and stock; the ERP adds what Shopify
+doesn't have — **minimum stock per variant**, **low-stock detection**, and a
+**reliable, duplicate-free order inbox** — and shows it in a React dashboard.
+
+Built for the "Nordlicht Supply" backend assignment and extended in V2 with
+multi-shop support, hardened security, and encrypted per-shop credentials.
+
+- Architecture and design decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- V2 progress, review findings, and roadmap: [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md)
+- Change history: [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Features
 
-- JWT-based account registration and login
-- Shop records and owner/admin/staff memberships for shop-scoped access
-- Shopify product and variant synchronization
-- Shopify order synchronization
-- Inventory levels and configurable minimum stock values
-- Low-stock and out-of-stock views
-- Shopify webhook receiving, verification, registration, and queued processing
-- React dashboard for products, inventory, orders, overview metrics, and Shopify connection status
-- Django admin interface
+- Shopify product, variant, and inventory sync (GraphQL Admin API, paginated)
+- ERP-managed minimum stock and stock status: `normal`, `low_stock`, `out_of_stock`, `not_configured`
+- Shopify webhooks: HMAC-verified, stored first, processed by a worker, deduplicated by webhook ID
+- Order import with line-item snapshots; one order per Shopify order ID per shop
+- Multi-shop: every product, variant, order, and webhook event belongs to a shop; owner/admin/staff roles
+- Encrypted per-shop access tokens, connection health check, and disconnect
+- JWT-authenticated REST API with pagination, search, ordering, and throttling
+- React + TypeScript dashboard with login and shop switching
+- Offline demo mode: `seed_demo_data` loads the assignment's sample products
 
-## Tech stack
+## Requirements
 
-**Backend**
+- Python 3.11+
+- Node.js 18+ (dashboard only)
+- Shopify custom app credentials (optional — not needed for the demo)
 
-- Python
-- Django 5.2
-- Django REST Framework
-- Simple JWT
-- SQLite
-- Shopify Admin GraphQL API
+## Quick start (demo, no Shopify needed)
 
-**Frontend**
+```bash
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cp .env.example .env                 # Windows: copy .env.example .env
 
-- React 19
-- TypeScript
-- Vite
-- React Router
-- TanStack Query
-- Axios
-
-## Project structure
-
-```text
-shopflow-BIOMedical/
-├── apps/
-│   ├── accounts/       # User registration and JWT authentication
-├── shops/          # Shopify shops, memberships, and roles
-│   ├── orders/         # Orders and order items
-│   ├── products/       # Products, variants, and stock thresholds
-│   └── shopify/        # Shopify API client, sync, and webhooks
-├── config/
-│   ├── settings/       # Base, development, and production settings
-│   ├── urls.py         # Django root URL configuration
-│   ├── asgi.py
-│   └── wsgi.py
-├── frontend/           # React and Vite dashboard
-├── db.sqlite3          # Local SQLite database
-├── manage.py
-└── requirements.txt
-```
-
-## Prerequisites
-
-- Python 3.10 or newer
-- Node.js 18 or newer
-- npm
-- A Shopify store for Shopify integration features
-
-## Backend setup
-
-From the repository root, create and activate a virtual environment.
-
-```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-Apply database migrations and create an administrator account:
-
-```powershell
 python manage.py migrate
-python manage.py createsuperuser
-```
-
-Start the Django development server:
-
-```powershell
+python manage.py seed_demo_data --username demo --password 'Demo-pass-123'
 python manage.py runserver
 ```
 
-The backend runs at `http://127.0.0.1:8000/`.
+In a second terminal:
 
-## Frontend setup
-
-Open a second terminal from the repository root:
-
-```powershell
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-The dashboard runs at `http://localhost:5173/` by default. Vite proxies `/api` requests to `http://127.0.0.1:8000`.
+Open http://localhost:5173 and sign in as `demo`. You will see the four sample
+products from the assignment:
 
-To build the frontend for deployment:
+| SKU | Stock | Minimum | Status |
+| --- | ---: | ---: | --- |
+| NL-ZELT-2P | 18 | 15 | normal |
+| NL-LAMPE-01 | 40 | 20 | normal |
+| NL-FLASCHE-75 | 3 | 50 | **low_stock** |
+| NL-KOCHER-X | 8 | — | not_configured |
 
-```powershell
-npm run build
-```
+### Simulating a Shopify order
 
-## Environment variables
+With `SHOPIFY_CLIENT_SECRET=whsec` in `.env`:
 
-Create environment variables in PowerShell before starting Django. The following Shopify variables are required for Shopify API operations:
+```bash
+BODY='{"id":9001,"email":"kunde@example.com","currency":"EUR","total_price":"59.70","line_items":[{"variant_id":2003,"sku":"NL-FLASCHE-75","title":"Trinkflasche 750 ml","quantity":3,"price":"19.90"}]}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac whsec -binary | base64)
 
-```powershell
-$env:SHOPIFY_CLIENT_ID="your-shopify-client-id"
-$env:SHOPIFY_CLIENT_SECRET="your-shopify-client-secret"
-$env:SHOPIFY_TOKEN_ENCRYPTION_KEY="a-stable-random-secret-for-shop-token-encryption"
-$env:SHOPIFY_API_VERSION="2026-10"
-```
+curl -X POST http://127.0.0.1:8000/api/shopify/webhooks/ \
+  -H 'Content-Type: application/json' \
+  -H "X-Shopify-Hmac-Sha256: $SIG" \
+  -H 'X-Shopify-Topic: orders/create' \
+  -H 'X-Shopify-Shop-Domain: nordlicht-supply.myshopify.com' \
+  -H 'X-Shopify-Webhook-Id: demo-1' \
+  -d "$BODY"
 
-Shop-specific access tokens are stored encrypted and are never exposed in the
-Shop API or Django admin. Synchronization commands require an explicit active
-shop ID, for example `python manage.py sync_shopify_products --shop-id 1`.
-
-Django settings:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `DJANGO_SECRET_KEY` | Local development fallback | Required in production; use a strong secret |
-| `DJANGO_DEBUG` | `true` | Set to `false` in production |
-| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Comma-separated hosts; required in production |
-| `POSTGRES_DB` | Not set | Required PostgreSQL database name in production |
-| `POSTGRES_USER` | Not set | Required PostgreSQL username in production |
-| `POSTGRES_PASSWORD` | Not set | Required PostgreSQL password in production |
-| `POSTGRES_HOST` | Not set | Required PostgreSQL hostname in production |
-| `POSTGRES_PORT` | `5432` | PostgreSQL port in production |
-| `SHOPIFY_WEBHOOK_BASE_URL` | Empty | Public HTTPS base URL used when registering webhooks |
-
-Frontend environment variables:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `BACKEND_URL` | `http://127.0.0.1:8000` | Django target used by the Vite development proxy |
-| `VITE_API_BASE_URL` | `/api` | API base URL used by the built frontend |
-
-For example:
-
-```powershell
-$env:BACKEND_URL="http://127.0.0.1:8000"
-cd frontend
-npm run dev
-```
-
-For a deployment using a separate API domain:
-
-```powershell
-$env:VITE_API_BASE_URL="https://api.example.com/api"
-npm run build
-```
-
-## Shopify setup
-
-After configuring the Shopify environment variables, test the connection through the dashboard or by sending a POST request:
-
-```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/shopify/test-connection/" -Method Post
-```
-
-Synchronize existing Shopify products and variants:
-
-```powershell
-python manage.py sync_shopify_products
-```
-
-When multiple shops are configured, select one explicitly:
-
-```powershell
-python manage.py sync_shopify_products --shop-id 1
-```
-
-Shopify orders and products can also be synchronized through the application's integration services as implemented by the webhook handlers.
-
-### Webhooks
-
-Set a public HTTPS callback base URL before registering webhooks:
-
-```powershell
-$env:SHOPIFY_WEBHOOK_BASE_URL="https://your-public-domain.example"
-python manage.py register_shopify_webhooks
-```
-
-The application registers these Shopify topics:
-
-- `products/create`
-- `products/update`
-- `products/delete`
-- `inventory_levels/update`
-- `orders/create`
-
-The callback endpoint is:
-
-```text
-https://your-public-domain.example/api/shopify/webhooks/
-```
-
-Received events are stored in the database. Process pending events once:
-
-```powershell
 python manage.py process_shopify_webhooks
 ```
 
-Run the processor continuously:
+Send the same request again: the response says `"duplicate": true` and no second order is created.
 
-```powershell
-python manage.py process_shopify_webhooks --watch --interval 5 --limit 10
-```
+## Configuration
 
-## API overview
+Settings are split into `config/settings/{base,development,production}.py`.
+`manage.py` defaults to development; `wsgi.py`/`asgi.py` default to production.
+A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 
-| Method | Endpoint | Authentication |
+| Variable | Dev default | Production |
 | --- | --- | --- |
-| `POST` | `/api/auth/register/` | Public |
-| `POST` | `/api/auth/login/` | Public |
-| `POST` | `/api/auth/token/refresh/` | Public |
-| `GET` | `/api/shops/` | Authenticated |
-| `GET` | `/api/products/` | Shop member |
-| `GET` | `/api/products/variants/` | Shop member |
-| `GET` | `/api/products/variants/low-stock/` | Shop member |
-| `GET` | `/api/products/variants/out-of-stock/` | Shop member |
-| `PATCH` | `/api/products/variants/{id}/minimum-stock/` | Shop owner/admin |
-| `GET` | `/api/orders/` | Shop member |
-| `POST` | `/api/shopify/test-connection/` | Shop owner/admin |
-| `POST` | `/api/shopify/webhooks/` | Shopify HMAC |
+| `DJANGO_SECRET_KEY` | insecure dev key | **required** |
+| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | **required**, no `*` |
+| `DJANGO_DEBUG` | `true` | always `false` |
+| `SHOPIFY_TOKEN_ENCRYPTION_KEY` | dev-only key | **required** (separate from the secret key) |
+| `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` | empty | required for Shopify calls and webhooks |
+| `SHOPIFY_API_VERSION` | `2026-10` | `YYYY-MM` |
+| `SHOPIFY_WEBHOOK_BASE_URL` | empty | public HTTPS URL |
+| `POSTGRES_DB/USER/PASSWORD/HOST/PORT` | SQLite is used | **required** |
+| `DJANGO_BEHIND_PROXY` | — | `true` if TLS ends at a load balancer |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
-Product, inventory, and order API requests are restricted to the active shop
-membership. If a user belongs to multiple active shops, pass the desired
-`shop_id` as a query parameter; users with a single active membership can omit
-it. Staff can read shop data, while owners and admins can make changes.
-Create shops and assign memberships through Django admin. Existing records
-without a shop assignment are not returned by shop-scoped API endpoints.
+Production settings refuse to start if a required value is missing.
 
-### Authentication
+## Connecting a real Shopify store
 
-Obtain a JWT access and refresh token:
+1. Create a custom app in Shopify with Admin API scopes `read_products`, `read_inventory`, `read_orders`.
+2. Set `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`.
+3. In Django admin (`/admin/`), create a **Shop** (domain `your-store` or `your-store.myshopify.com`) and add yourself as **owner**.
+4. Run, using that shop's ID:
 
-```powershell
-$body = @{
-    username = "your-username"
-    password = "your-password"
-} | ConvertTo-Json
-
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/auth/login/" -Method Post -Body $body -ContentType "application/json"
+```bash
+python manage.py sync_shopify_products --shop-id 1
+python manage.py register_shopify_webhooks --shop-id 1   # needs SHOPIFY_WEBHOOK_BASE_URL
+python manage.py process_shopify_webhooks --watch
 ```
 
-Send the access token for protected admin endpoints:
+The dashboard's Settings page has **Test connection**, which also records the shop's health
+(`connected` / `error` + last error).
 
-```text
-Authorization: Bearer <access-token>
-```
+## API
 
-## Testing
+All endpoints except login, token refresh, and the webhook require `Authorization: Bearer <access>`.
+Shop-scoped endpoints use the user's only shop, or `?shop_id=<id>` when they belong to several.
+List endpoints are paginated (`?page=`, `?page_size=` up to 200) and support `?search=` and `?ordering=`.
 
-Run the Django test suite:
+| Method | Endpoint | Who |
+| --- | --- | --- |
+| `POST` | `/api/auth/login/` · `/api/auth/token/refresh/` | public (throttled) |
+| `POST` | `/api/auth/register/` | Django staff |
+| `GET` | `/api/shops/` | authenticated |
+| `GET` | `/api/products/` · `/api/products/{id}/` | shop member (read-only) |
+| `GET` | `/api/products/variants/` · `low-stock/` · `out-of-stock/` | shop member |
+| `PATCH` | `/api/products/variants/{id}/minimum-stock/` | owner / admin |
+| `GET` | `/api/orders/` | shop member |
+| `POST` | `/api/shopify/test-connection/` · `/api/shopify/disconnect/` | owner / admin |
+| `POST` | `/api/shopify/webhooks/` | Shopify (HMAC) |
 
-```powershell
+Products are read-only on purpose: they are created and edited in Shopify.
+
+## Tests
+
+```bash
 python manage.py test
 ```
 
-The repository contains unit tests for Shopify product and order synchronization, webhook security, and integration helpers.
+88 tests cover stock-status rules, sync mapping and validation, order idempotency,
+webhook HMAC and deduplication, tenant isolation, permissions, credential encryption,
+and production settings guards. Shopify is mocked at the HTTP boundary. Live tests
+against a development store run only when `RUN_SHOPIFY_INTEGRATION_TESTS=1`.
 
-Shopify integration tests are skipped unless enabled:
+## Project structure
 
-```powershell
-$env:RUN_SHOPIFY_INTEGRATION_TESTS="1"
-python manage.py test apps.shopify.tests.test_shopify_integration
+```text
+apps/
+  accounts/   JWT login, admin-only registration
+  shops/      Shop, ShopMembership, roles, encrypted token field, connection service
+  products/   Product, ProductVariant, stock status, selectors, minimum-stock service
+  orders/     Order, OrderItem (with SKU/title/price snapshots)
+  shopify/    API client, sync services, webhook receiver/handlers, management commands
+  audit/ events/ inventory/ notifications/   placeholders for planned V2 work
+config/       settings (base/development/production), urls, pagination
+frontend/     React + Vite dashboard
+docs/         architecture and roadmap
 ```
 
-## Production notes
+## Known limitations
 
-- Replace `DJANGO_SECRET_KEY` with a persistent secret.
-- Set `DJANGO_DEBUG=false`.
-- Restrict `DJANGO_ALLOWED_HOSTS` to production domains.
-- Configure `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_HOST`; production settings use PostgreSQL.
-- Use HTTPS for the Shopify webhook base URL.
-- Configure Django and Vite static/deployment hosting separately.
-- Keep Shopify credentials in environment variables or a secret manager; do not commit them to source control.
+See [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md#known-limitations) — notably: product deletion
+webhooks are not handled yet, `inventory_levels/update` triggers a full resync, and failed
+webhook events are retried every cycle without backoff.
