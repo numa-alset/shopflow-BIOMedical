@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.shops.models import Shop
 from apps.shopify.services.webhook_registration import (
     ShopifyWebhookRegistrationService,
 )
@@ -9,8 +10,22 @@ class Command(BaseCommand):
 
     help = "Register Shopify webhook subscriptions."
 
-    def handle(self, *args, **options):
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--shop-id",
+            type=int,
+            required=True,
+            help="Register webhooks for the specified active shop.",
+        )
 
+    def handle(self, *args, **options):
+        shop_id = options["shop_id"]
+        try:
+            shop = Shop.objects.get(pk=shop_id, is_active=True)
+        except Shop.DoesNotExist as error:
+            raise CommandError(
+                f"Active shop {shop_id} does not exist."
+            ) from error
         self.stdout.write(
             self.style.NOTICE(
                 "Registering Shopify webhook subscriptions..."
@@ -18,7 +33,7 @@ class Command(BaseCommand):
         )
 
         try:
-            service = ShopifyWebhookRegistrationService()
+            service = ShopifyWebhookRegistrationService(shop=shop)
 
             subscriptions = service.register_all_webhooks()
 

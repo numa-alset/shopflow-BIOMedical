@@ -1,22 +1,34 @@
 import re
+from datetime import timedelta
 
 import requests
 from django.conf import settings
-from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
+from django.utils import timezone
+
+from apps.shops.models import Shop
 
 
 class ShopifyAPIError(Exception):
     """Raised when communication with Shopify fails."""
+
     pass
 
 
 class ShopifyClient:
 
-    def __init__(self, shop=None):
+    def __init__(self, shop):
+        if not isinstance(shop, Shop):
+            raise ImproperlyConfigured(
+                "An active Shop instance is required for Shopify operations."
+            )
+        if not shop.is_active:
+            raise ImproperlyConfigured(
+                f"Shop {shop.domain} is inactive."
+            )
 
-        self.shop = self._get_shop_domain(shop)
-
+        self.shop_record = shop
+        self.shop = self._get_shop_domain(shop.domain)
         self.client_id = settings.SHOPIFY_CLIENT_ID
         self.client_secret = settings.SHOPIFY_CLIENT_SECRET
         self.api_version = settings.SHOPIFY_API_VERSION
@@ -36,13 +48,7 @@ class ShopifyClient:
         )
 
     @staticmethod
-    def _get_shop_domain(shop=None):
-
-        if shop is None:
-            shop = settings.SHOPIFY_SHOP
-        elif hasattr(shop, "domain"):
-            shop = shop.domain
-
+    def _get_shop_domain(shop):
         shop = shop.strip().lower()
 
         if shop.endswith(".myshopify.com"):
@@ -67,15 +73,14 @@ class ShopifyClient:
     # --------------------------------------------------
 
     def get_access_token(self):
-
-        token_cache_key = (
-            f"shopify_access_token:{self.shop}:{self.client_id}"
-        )
-
-        token = cache.get(token_cache_key)
-
-        if token:
-            return token
+        now = timezone.now()
+        if (
+            self.shop_record.shopify_access_token
+            and self.shop_record.shopify_token_expires_at
+            and self.shop_record.shopify_token_expires_at
+            > now + timedelta(seconds=60)
+        ):
+            return self.shop_record.shopify_access_token
 
         url = f"https://{self.shop}/admin/oauth/access_token"
 
@@ -119,19 +124,31 @@ class ShopifyClient:
                 "Shopify did not return an access token."
             )
 
-        expires_in = data.get(
-            "expires_in",
-            23 * 60 * 60 + 60,
-        )
-
-        if isinstance(expires_in, int) and not isinstance(expires_in, bool):
-
-            cache.set(
-                token_cache_key,
-                token,
-                timeout=max(expires_in - 60, 1),
+        expires_in = data.get("expires_in")
+        if (
+            isinstance(expires_in, bool)
+            or not isinstance(expires_in, int)
+            or expires_in <= 0
+        ):
+            raise ShopifyAPIError(
+                "Shopify returned an invalid token expiration."
             )
 
+        self.shop_record.shopify_access_token = token
+        self.shop_record.shopify_token_expires_at = (
+            timezone.now() + timedelta(seconds=expires_in)
+        )
+        self.shop_record.shopify_connection_status = (
+            Shop.ShopifyConnectionStatus.CONNECTED
+        )
+        self.shop_record.save(
+            update_fields=[
+                "shopify_access_token",
+                "shopify_token_expires_at",
+                "shopify_connection_status",
+                "updated_at",
+            ]
+        )
         return token
 
     # --------------------------------------------------

@@ -5,6 +5,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from apps.shopify.constants import SHOPIFY_WEBHOOK_REGISTRATION_TOPICS
 from apps.shopify.client import ShopifyClient, ShopifyAPIError
+from apps.shops.models import Shop
 
 
 class ShopifyWebhookRegistrationService:
@@ -45,8 +46,12 @@ class ShopifyWebhookRegistrationService:
         }
     """
 
-    def __init__(self, client=None):
-        self.client = client or ShopifyClient()
+    def __init__(self, shop, client=None):
+        if not isinstance(shop, Shop) or not shop.is_active:
+            raise ImproperlyConfigured(
+                "An active Shop instance is required for webhook registration."
+            )
+        self.client = client or ShopifyClient(shop=shop)
 
         base_url = getattr(
             settings,

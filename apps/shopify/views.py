@@ -64,7 +64,6 @@ def shopify_webhook_receiver(request):
             status=400,
         )
 
-    print(f"Received Shopify webhook: topic={topic}, shop={shop_domain}, webhook_id={webhook_id}")
     # 4. Log the received event.
     logger.info(
         "Shopify webhook received: topic=%s shop=%s webhook_id=%s",

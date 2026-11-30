@@ -105,11 +105,14 @@ SIMPLE_JWT = {
 }
 
 # Shopify integration
-SHOPIFY_SHOP = os.getenv("SHOPIFY_SHOP", "")
 SHOPIFY_CLIENT_ID = os.getenv("SHOPIFY_CLIENT_ID", "")
 SHOPIFY_CLIENT_SECRET = os.getenv("SHOPIFY_CLIENT_SECRET", "")
 SHOPIFY_API_VERSION = os.getenv("SHOPIFY_API_VERSION", "2026-10")
 SHOPIFY_WEBHOOK_BASE_URL = os.getenv("SHOPIFY_WEBHOOK_BASE_URL", "")
+SHOPIFY_TOKEN_ENCRYPTION_KEY = os.getenv(
+    "SHOPIFY_TOKEN_ENCRYPTION_KEY",
+    SECRET_KEY,
+)
 
 # Shared console logging for Django and application modules.
 LOGGING = {

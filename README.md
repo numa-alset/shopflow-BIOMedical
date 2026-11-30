@@ -111,11 +111,15 @@ npm run build
 Create environment variables in PowerShell before starting Django. The following Shopify variables are required for Shopify API operations:
 
 ```powershell
-$env:SHOPIFY_SHOP="your-store.myshopify.com"
 $env:SHOPIFY_CLIENT_ID="your-shopify-client-id"
 $env:SHOPIFY_CLIENT_SECRET="your-shopify-client-secret"
+$env:SHOPIFY_TOKEN_ENCRYPTION_KEY="a-stable-random-secret-for-shop-token-encryption"
 $env:SHOPIFY_API_VERSION="2026-10"
 ```
+
+Shop-specific access tokens are stored encrypted and are never exposed in the
+Shop API or Django admin. Synchronization commands require an explicit active
+shop ID, for example `python manage.py sync_shopify_products --shop-id 1`.
 
 Django settings:
 

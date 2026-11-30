@@ -6,6 +6,8 @@ from .models import ShopMembership
 class ShopMembershipPermission(BasePermission):
     """Require membership in the active shop selected for this request."""
 
+    message = "You do not have access to an active shop."
+
     allowed_roles = {
         ShopMembership.Role.OWNER,
         ShopMembership.Role.ADMIN,
@@ -28,6 +30,10 @@ class ShopMembershipPermission(BasePermission):
             membership = memberships.filter(shop_id=shop_id).first()
         else:
             matches = list(memberships[:2])
+            if len(matches) > 1:
+                self.message = (
+                    "Specify shop_id when you belong to multiple active shops."
+                )
             membership = matches[0] if len(matches) == 1 else None
 
         if membership is None or membership.role not in self.allowed_roles:

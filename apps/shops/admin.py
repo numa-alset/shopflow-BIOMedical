@@ -10,10 +10,17 @@ class ShopMembershipInline(admin.TabularInline):
 
 @admin.register(Shop)
 class ShopAdmin(admin.ModelAdmin):
-    list_display = ["name", "domain", "is_active", "created_at"]
+    list_display = [
+        "name",
+        "domain",
+        "is_active",
+        "shopify_connection_status",
+        "created_at",
+    ]
     list_filter = ["is_active"]
     search_fields = ["name", "domain"]
     inlines = [ShopMembershipInline]
+    exclude = ["shopify_access_token"]
 
 
 @admin.register(ShopMembership)

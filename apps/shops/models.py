@@ -1,11 +1,24 @@
 from django.conf import settings
 from django.db import models
 
+from .fields import EncryptedTextField
+
 
 class Shop(models.Model):
+    class ShopifyConnectionStatus(models.TextChoices):
+        DISCONNECTED = "disconnected", "Disconnected"
+        CONNECTED = "connected", "Connected"
+
     name = models.CharField(max_length=255)
     domain = models.CharField(max_length=255, unique=True)
     is_active = models.BooleanField(default=True)
+    shopify_access_token = EncryptedTextField(blank=True, default="")
+    shopify_token_expires_at = models.DateTimeField(null=True, blank=True)
+    shopify_connection_status = models.CharField(
+        max_length=12,
+        choices=ShopifyConnectionStatus.choices,
+        default=ShopifyConnectionStatus.DISCONNECTED,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
