@@ -8,13 +8,12 @@ from apps.shopify.constants import (
     PRODUCT_UPDATE_TOPIC,
     SHOPIFY_PRODUCT_GID_PREFIX,
 )
+from apps.shopify.services.order_sync import OrderSyncService
 from apps.shopify.services.product_sync import (
     get_shopify_product,
     sync_product,
     sync_products,
 )
-
-from apps.shopify.services.order_sync import OrderSyncService
 
 logger = logging.getLogger(__name__)
 

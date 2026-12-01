@@ -7,7 +7,6 @@ from django.db import transaction
 from apps.orders.models import Order, OrderItem
 from apps.products.models import ProductVariant
 
-
 logger = logging.getLogger(__name__)
 
 

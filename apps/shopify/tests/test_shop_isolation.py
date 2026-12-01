@@ -3,15 +3,14 @@ import hashlib
 import hmac
 import json
 
-from django.test import TestCase
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.shopify.models import ShopifyWebhookEvent
 from apps.orders.models import Order
 from apps.products.models import Product, ProductVariant
+from apps.shopify.models import ShopifyWebhookEvent
 from apps.shopify.services.order_sync import OrderSyncService
 from apps.shopify.services.product_sync import ProductSyncService
 from apps.shops.models import Shop

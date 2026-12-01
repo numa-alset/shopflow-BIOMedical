@@ -1,5 +1,7 @@
 # ShopFlow BIOMedical
 
+[![CI](https://github.com/numa-alset/shopflow-BIOMedical/actions/workflows/ci.yml/badge.svg?branch=staging)](https://github.com/numa-alset/shopflow-BIOMedical/actions/workflows/ci.yml)
+
 A small ERP backend that connects a Shopify store to an internal warehouse view.
 Shopify is the source of truth for products and stock; the ERP adds what Shopify
 doesn't have — **minimum stock per variant**, **low-stock detection**, and a
@@ -149,6 +151,22 @@ python manage.py test
 webhook HMAC and deduplication, tenant isolation, permissions, credential encryption,
 and production settings guards. Shopify is mocked at the HTTP boundary. Live tests
 against a development store run only when `RUN_SHOPIFY_INTEGRATION_TESTS=1`.
+
+Tests use SQLite by default. To run them against PostgreSQL like CI does, set
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (and `POSTGRES_HOST`) first.
+
+```bash
+ruff check .                                   # lint
+python manage.py makemigrations --check        # no missing migrations
+pip-audit -r requirements.txt                  # known vulnerabilities
+```
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to
+`staging` and `main`: ruff, system checks, missing-migration check, migrations on an
+empty PostgreSQL 16 database, the test suite, `check --deploy` with production
+settings, and `pip-audit`. Dependabot opens weekly dependency PRs against `staging`.
 
 ## Project structure
 

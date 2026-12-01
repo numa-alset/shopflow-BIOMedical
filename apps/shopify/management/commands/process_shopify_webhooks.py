@@ -1,9 +1,8 @@
 # python manage.py process_shopify_webhooks --watch
 import time
 
-from django.utils import timezone
-
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from apps.shopify.models import ShopifyWebhookEvent
 from apps.shopify.webhooks.handlers import process_webhook_event

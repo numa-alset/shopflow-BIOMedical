@@ -3,8 +3,8 @@
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.shops.models import Shop
 from apps.shopify.services.product_sync import sync_products
+from apps.shops.models import Shop
 
 
 class Command(BaseCommand):

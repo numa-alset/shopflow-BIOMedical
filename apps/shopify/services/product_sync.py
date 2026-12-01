@@ -4,9 +4,7 @@ from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 
 from apps.products.models import Product, ProductVariant
-
-from apps.shopify.client import ShopifyClient, ShopifyAPIError
-
+from apps.shopify.client import ShopifyAPIError, ShopifyClient
 
 # ==================================================
 # GRAPHQL QUERIES

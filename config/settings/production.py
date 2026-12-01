@@ -4,7 +4,6 @@ from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F401,F403
 
-
 DEBUG = False
 
 if not SECRET_KEY:
@@ -63,7 +62,11 @@ X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "31536000"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = False
+# Preloading is hard to undo (browser lists ship for months), so it is opt-in.
+SECURE_HSTS_PRELOAD = os.getenv("DJANGO_SECURE_HSTS_PRELOAD", "").lower() in {"1", "true", "yes"}
+if not SECURE_HSTS_PRELOAD:
+    # Deliberate choice, not an oversight: keep `check --deploy` clean.
+    SILENCED_SYSTEM_CHECKS = ["security.W021"]
 
 # Set DJANGO_BEHIND_PROXY=true when TLS terminates at a load balancer/ingress
 # that forwards X-Forwarded-Proto; otherwise SECURE_SSL_REDIRECT would loop.

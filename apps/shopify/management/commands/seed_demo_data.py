@@ -15,7 +15,6 @@ from apps.products.models import ProductVariant
 from apps.shopify.services.product_sync import ProductSyncService
 from apps.shops.models import Shop, ShopMembership
 
-
 # (SKU, product title, stock, minimum stock or None = "Nicht definiert")
 SAMPLE_VARIANTS = [
     ("NL-ZELT-2P", "Zelt Fjell 2P", 18, 15, "249.00"),
@@ -90,7 +89,9 @@ class Command(BaseCommand):
                 user=user, shop=shop, defaults={"role": ShopMembership.Role.OWNER}
             )
 
-        self.stdout.write(self.style.SUCCESS(f"Demo shop {shop.domain} (id={shop.pk}) ready: {stats}"))
+        self.stdout.write(
+            self.style.SUCCESS(f"Demo shop {shop.domain} (id={shop.pk}) ready: {stats}")
+        )
 
 
 def _normalize(domain):

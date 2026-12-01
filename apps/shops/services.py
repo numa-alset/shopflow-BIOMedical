@@ -7,7 +7,6 @@ from django.utils import timezone
 
 from .models import Shop
 
-
 logger = logging.getLogger(__name__)
 
 _MAX_ERROR_LENGTH = 500

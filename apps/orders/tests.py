@@ -1,14 +1,15 @@
 from decimal import Decimal
 
-from django.db import IntegrityError, transaction
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Order, OrderItem
 from apps.shops.models import Shop, ShopMembership
+
+from .models import Order, OrderItem
 
 
 class OrderModelTests(TestCase):

@@ -3,15 +3,15 @@
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.shopify.client import ShopifyAPIError, ShopifyClient
 from apps.shopify.constants import SHOPIFY_WEBHOOK_REGISTRATION_TOPICS
-from apps.shopify.client import ShopifyClient, ShopifyAPIError
 from apps.shops.models import Shop
 
 
 class ShopifyWebhookRegistrationService:
 
     WEBHOOK_TOPICS = SHOPIFY_WEBHOOK_REGISTRATION_TOPICS
-    
+
     GET_WEBHOOK_SUBSCRIPTIONS_QUERY = """
         query GetWebhookSubscriptions {
             webhookSubscriptions(first: 100) {
