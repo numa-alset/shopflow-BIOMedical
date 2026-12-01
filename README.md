@@ -163,7 +163,7 @@ pip-audit -r requirements.txt                  # known vulnerabilities
 
 ### CI
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to
 `staging` and `main`: ruff, system checks, missing-migration check, migrations on an
 empty PostgreSQL 16 database, the test suite, `check --deploy` with production
 settings, and `pip-audit`. Dependabot opens weekly dependency PRs against `staging`.
