@@ -1,8 +1,20 @@
 from rest_framework import generics, status
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .serializers import RegisterSerializer
+from .throttling import LoginRateThrottle, TokenRefreshRateThrottle
+
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    """Login. Limited per client IP to slow down password guessing."""
+
+    throttle_classes = [LoginRateThrottle]
+
+
+class ThrottledTokenRefreshView(TokenRefreshView):
+    throttle_classes = [TokenRefreshRateThrottle]
 
 
 class RegisterView(generics.CreateAPIView):
