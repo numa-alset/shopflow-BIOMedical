@@ -65,10 +65,6 @@ class OrderAdmin(admin.ModelAdmin):
         OrderItemInline,
     ]
 
-    list_select_related = (
-        "user",
-    )
-
     @admin.display(description="Items")
     def items_count(self, obj):
         return obj.items.count()

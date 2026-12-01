@@ -1,5 +1,4 @@
 from django.db import models
-from django.conf import settings
 
 from apps.products.models import ProductVariant
 
@@ -35,14 +34,6 @@ class Order(models.Model):
         max_digits=12,
         decimal_places=2,
         default=0,
-    )
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="orders",
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
