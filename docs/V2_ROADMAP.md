@@ -9,10 +9,10 @@ recommended order for the rest.
 | Task | Status | Notes |
 | --- | --- | --- |
 | V2-01 Refactor project structure and settings | Done | base/development/production settings, app folders |
-| V2-02 Harden API security and production config | Done (needs review) | completed in the staging review batch, see below |
-| V2-03 Shop model and credential management | Done (needs review) | added health state, disconnect, missing migration |
-| V2-04 Scope data and uniqueness by shop | Done (needs review) | selectors and order sync now require a shop |
-| V2-05 … V2-25 | To do | order below |
+| V2-02 Harden API security and production config | Testing | merged to staging in af09d24 |
+| V2-03 Shop model and credential management | Testing | merged to staging in af09d24 |
+| V2-04 Scope data and uniqueness by shop | Testing | merged to staging; nullable `shop` FK accepted (empty DB) |
+| Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)
 
@@ -52,38 +52,21 @@ recommended order for the rest.
 - `seed_demo_data` command (assignment sample data, idempotent, reuses the real sync service).
 - 17 new tests (71 → 88).
 
-## Recommended order for remaining tasks
+## Plan for remaining tasks (board restructured 1 Dec 2026)
 
-Ordered by risk removed per unit of work, respecting dependencies.
+Every task in ClickUp now has its own acceptance criteria and dependencies.
+Batches run top to bottom; tasks inside a batch are listed in working order.
 
-### Batch 2 — webhook reliability (highest production risk today)
-
-- **V2-11 Webhook event state machine**: replace `processed: bool` with
-  `pending → processing → succeeded | failed → dead`. Add `attempts`, `next_attempt_at`, `last_error`.
-- **V2-12 Idempotent, concurrency-safe processing**: claim events with
-  `select_for_update(skip_locked=True)` so two workers never process the same event.
-- **V2-13 Retry policy + dead letter**: exponential backoff with jitter, max attempts, then `dead`.
-  Today a poison event (e.g. `products/delete`, which raises `NotImplementedError`) is retried every 5 seconds forever.
-- **V2-24 Shopify API resilience**: retry 429/5xx with `Retry-After`, read GraphQL cost/throttle
-  extensions, separate connect/read timeouts, never retry on 4xx.
-
-### Batch 3 — correct domain behaviour
-
-- **V2-05** separate create/update handlers · **V2-06** product deletion (soft-delete; order history keeps snapshots) ·
-  **V2-07** `inventory_levels/update` updates one variant by `inventory_item_id` instead of resyncing everything ·
-  **V2-10** inventory movement history · **V2-08** minimum stock as a Shopify metafield (decide who owns it) ·
-  **V2-22** order lifecycle (paid/cancelled/fulfilled/updated topics).
-
-### Batch 4 — async infrastructure
-
-- **V2-14** Celery + Redis · **V2-15** dispatch webhook processing as tasks (keep the DB row as the outbox) ·
-  **V2-16** manage webhook subscriptions (diff, delete stale, per-shop) · **V2-23** scheduled reconciliation.
-
-### Batch 5 — operations
-
-- **V2-17** structured JSON logging with request/event IDs · **V2-09** low-stock alert lifecycle ·
-  **V2-18** notification adapters · **V2-19** event APIs · **V2-20** audit trail ·
-  **V2-21** metrics/tracing · **V2-25** CI (GitHub Actions: tests, migrations check, frontend build).
+| Batch | Tasks | Why this order |
+| --- | --- | --- |
+| **b1 foundation** | V2-25 CI · V2-26 rate limiting behind a proxy · V2-34 shop connection model (ADR) | CI stops broken merges; the proxy throttle can lock out every login; V2-34 decides V2-16/V2-29 |
+| **b2 webhooks** | V2-11 state machine · V2-12 idempotency/concurrency · V2-13 retry + dead letter · V2-24 Shopify API resilience | Biggest production risk: poison events loop forever, no backoff, no claiming |
+| **b3 deploy** | V2-27 Docker/gunicorn/health checks · V2-17 structured logging · V2-28 Sentry · V2-30 backups + restore | A real runtime you can observe and recover |
+| **b4 domain** | V2-10 inventory movements · V2-05 product create/update · V2-06 soft delete · V2-07 targeted inventory sync · V2-29 GDPR + compliance webhooks · V2-22 order lifecycle | Correct business behaviour; V2-10 first because V2-07/09/23 write through it |
+| **b5 async** *(Celery/Redis written by hand)* | V2-14 Celery + Redis + Beat · V2-15 async dispatch (DB row as outbox) · V2-16 webhook subscriptions + `app/uninstalled` · V2-23 reconciliation · V2-31 retention/cleanup | Needs the state machine from b2; Beat drives V2-16/23/31 |
+| **b6 security** | V2-32 encryption key rotation · V2-33 JWT rotation/blacklist/logout · V2-20 audit trail | V2-20 before V2-19 so management actions are audited |
+| **b7 ops** | V2-18 notifications (Slack + admin email) · V2-09 low-stock alerts · V2-19 management APIs · V2-21 metrics/tracing · V2-35 docs + runbooks | Features on top of everything above |
+| **later** | V2-36 frontend management dashboard · V2-08 minimum-stock metafield (archived; `ProductVariant.minimum_stock` stays local) | Frontend paused until backend V2 is done |
 
 ## Known limitations
 
