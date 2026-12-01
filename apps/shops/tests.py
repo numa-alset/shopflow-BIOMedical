@@ -219,3 +219,16 @@ class ProductionSettingsTests(TestCase):
     def test_wildcard_allowed_hosts_is_rejected(self):
         with self.assertRaises(ImproperlyConfigured):
             self._load(DJANGO_ALLOWED_HOSTS="*")
+
+    def test_num_proxies_follows_proxy_setting(self):
+        direct = self._load(DJANGO_BEHIND_PROXY="", DJANGO_NUM_PROXIES="")
+        behind_proxy = self._load(DJANGO_BEHIND_PROXY="true", DJANGO_NUM_PROXIES="")
+        explicit = self._load(DJANGO_BEHIND_PROXY="true", DJANGO_NUM_PROXIES="2")
+
+        self.assertEqual(direct.REST_FRAMEWORK["NUM_PROXIES"], 0)
+        self.assertEqual(behind_proxy.REST_FRAMEWORK["NUM_PROXIES"], 1)
+        self.assertEqual(explicit.REST_FRAMEWORK["NUM_PROXIES"], 2)
+
+    def test_invalid_num_proxies_is_rejected(self):
+        with self.assertRaises(ImproperlyConfigured):
+            self._load(DJANGO_NUM_PROXIES="-1")

@@ -101,9 +101,28 @@ A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 | `SHOPIFY_WEBHOOK_BASE_URL` | empty | public HTTPS URL |
 | `POSTGRES_DB/USER/PASSWORD/HOST/PORT` | SQLite is used | **required** |
 | `DJANGO_BEHIND_PROXY` | — | `true` if TLS ends at a load balancer |
+| `DJANGO_NUM_PROXIES` | `0` | `1` when behind a proxy, else `0` (see below) |
+| `DJANGO_THROTTLE_LOGIN` / `_TOKEN_REFRESH` | `10/min` / `30/min` | per client IP |
+| `DJANGO_THROTTLE_ANON` / `_USER` | `100/hour` / `1000/hour` | |
+| `DJANGO_SECURE_HSTS_PRELOAD` | — | `false` (opt-in) |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
 Production settings refuse to start if a required value is missing.
+
+### Rate limiting and proxies
+
+Login and token refresh are limited per client IP. Django only sees the real
+client IP if it knows how many of **your own** proxies are in front of it:
+
+- `DJANGO_NUM_PROXIES=0`: the client IP is `REMOTE_ADDR`, and `X-Forwarded-For`
+  is ignored, because clients can set it to anything.
+- `DJANGO_NUM_PROXIES=N`: the client IP is the address `N` hops back in
+  `X-Forwarded-For`. Set this to the real number of proxies. If it's too low,
+  everyone shares one bucket; if it's too high, clients can forge their IP.
+
+Throttle counters live in the Django cache. The default cache is per process, so
+with several gunicorn workers the limits apply per worker until a shared cache
+(Redis, V2-14) is configured.
 
 ## Connecting a real Shopify store
 

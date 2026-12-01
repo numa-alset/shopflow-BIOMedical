@@ -2,7 +2,20 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def num_proxies_from_env(default):
+    """Read DJANGO_NUM_PROXIES; fall back to ``default`` when unset."""
+    raw = os.getenv("DJANGO_NUM_PROXIES", "").strip()
+    if not raw:
+        return default
+    if not raw.isdecimal():
+        raise ImproperlyConfigured("DJANGO_NUM_PROXIES must be a whole number (0 or more).")
+    return int(raw)
+
 
 try:  # Load a local .env file when python-dotenv is installed.
     from dotenv import load_dotenv
@@ -107,9 +120,15 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "20/hour",
-        "user": "1000/hour",
+        "anon": os.getenv("DJANGO_THROTTLE_ANON", "100/hour"),
+        "user": os.getenv("DJANGO_THROTTLE_USER", "1000/hour"),
+        "login": os.getenv("DJANGO_THROTTLE_LOGIN", "10/min"),
+        "token_refresh": os.getenv("DJANGO_THROTTLE_TOKEN_REFRESH", "30/min"),
     },
+    # How many of our own reverse proxies sit in front of Django. 0 = use
+    # REMOTE_ADDR and ignore X-Forwarded-For (which clients can forge).
+    # Production defaults to 1 when DJANGO_BEHIND_PROXY is set.
+    "NUM_PROXIES": num_proxies_from_env(default=0),
 }
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),

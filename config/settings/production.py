@@ -70,8 +70,16 @@ if not SECURE_HSTS_PRELOAD:
 
 # Set DJANGO_BEHIND_PROXY=true when TLS terminates at a load balancer/ingress
 # that forwards X-Forwarded-Proto; otherwise SECURE_SSL_REDIRECT would loop.
-if os.getenv("DJANGO_BEHIND_PROXY", "").lower() in {"1", "true", "yes"}:
+_behind_proxy = os.getenv("DJANGO_BEHIND_PROXY", "").lower() in {"1", "true", "yes"}
+if _behind_proxy:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Behind a proxy every request comes from the proxy's IP, so throttling must read
+# the client IP from X-Forwarded-For or all users share one rate-limit bucket.
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,
+    "NUM_PROXIES": num_proxies_from_env(default=1 if _behind_proxy else 0),
+}
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
