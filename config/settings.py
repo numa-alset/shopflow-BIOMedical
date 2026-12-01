@@ -20,7 +20,20 @@ ALLOWED_HOSTS = [
     for host in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
     if host.strip()
 ]
+print(f"ALLOWED_HOSTS: {ALLOWED_HOSTS}")
 
+# Origins allowed to send unsafe (POST/PUT/...) requests, e.g. an ngrok tunnel.
+# Defaults to https://<host> for every non-local host in ALLOWED_HOSTS.
+_default_csrf_origins = ",".join(
+    f"https://{host.lstrip('.')}"
+    for host in ALLOWED_HOSTS
+    if host not in {"127.0.0.1", "localhost", "*"}
+)
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", _default_csrf_origins).split(",")
+    if origin.strip()
+]
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
