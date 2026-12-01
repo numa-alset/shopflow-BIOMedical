@@ -1,18 +1,19 @@
 import os
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
-from django.urls import reverse
 
 from apps.products.models import Product, ProductVariant
-from apps.shops.models import Shop, ShopMembership
 from apps.products.selector.product_selector import (
     get_active_products,
     get_low_stock_variants,
     get_out_of_stock_variants,
     get_variant_by_sku,
 )
+from apps.shops.models import Shop, ShopMembership
 
 
 class ProductVariantStockStatusTests(TestCase):

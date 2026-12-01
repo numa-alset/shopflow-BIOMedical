@@ -1,28 +1,25 @@
-from django.core.exceptions import ImproperlyConfigured, ValidationError
-from rest_framework import status
-from rest_framework.response import Response
-from rest_framework.views import APIView
-from django.shortcuts import get_object_or_404
-
-from apps.shops.domain import normalize_shop_domain
-from apps.shops.models import Shop
-from apps.shops.permissions import ShopWritePermission
-from apps.shopify.models import ShopifyWebhookEvent
-from apps.shops.services import check_shop_connection, disconnect_shop
-
-from .client import ShopifyAPIError
-
 import json
 import logging
 
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from apps.shopify.models import ShopifyWebhookEvent
 from apps.shopify.services.webhook_security import (
     verify_shopify_webhook,
 )
+from apps.shops.domain import normalize_shop_domain
+from apps.shops.models import Shop
+from apps.shops.permissions import ShopWritePermission
+from apps.shops.services import check_shop_connection, disconnect_shop
 
+from .client import ShopifyAPIError
 
 logger = logging.getLogger(__name__)
 

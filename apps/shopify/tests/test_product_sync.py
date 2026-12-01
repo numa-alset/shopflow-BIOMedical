@@ -1,11 +1,9 @@
+from decimal import Decimal
+
 from django.test import TestCase
 
 from apps.products.models import Product, ProductVariant
-
 from apps.shopify.services.product_sync import ProductSyncService
-
-from decimal import Decimal
-
 
 # ==================================================
 # MOCK SHOPIFY PRODUCT SERVICE

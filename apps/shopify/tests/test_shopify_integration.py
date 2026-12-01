@@ -9,13 +9,12 @@ import unittest
 from django.test import TestCase
 
 from apps.products.models import Product, ProductVariant
-from apps.shops.models import Shop
 from apps.shopify.client import ShopifyClient
 from apps.shopify.services.product_sync import (
-    ShopifyProductService,
     ProductSyncService,
+    ShopifyProductService,
 )
-
+from apps.shops.models import Shop
 
 RUN_SHOPIFY_INTEGRATION_TESTS = (
     os.getenv("RUN_SHOPIFY_INTEGRATION_TESTS") == "1"

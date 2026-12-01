@@ -1,9 +1,9 @@
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.shops.models import Shop
 from apps.shopify.services.webhook_registration import (
     ShopifyWebhookRegistrationService,
 )
+from apps.shops.models import Shop
 
 
 class Command(BaseCommand):

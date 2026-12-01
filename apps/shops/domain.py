@@ -2,7 +2,6 @@ import re
 
 from django.core.exceptions import ValidationError
 
-
 _SHOP_DOMAIN_PATTERN = re.compile(
     r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.myshopify\.com"
 )

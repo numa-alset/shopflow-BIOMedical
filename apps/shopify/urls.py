@@ -6,7 +6,6 @@ from .views import (
     shopify_webhook_receiver,
 )
 
-
 urlpatterns = [
     path(
         "test-connection/",
