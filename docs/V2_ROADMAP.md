@@ -19,7 +19,7 @@ recommended order for the rest.
 | V2-12 Idempotent, concurrency-safe processing | Testing | PR #6 (merged): SKIP LOCKED claiming, lease reclaim, transaction per event, out-of-order guard |
 | V2-13 Retry policy and dead letters | Testing | PR #8 (merged): backoff with jitter, max 5 attempts, non-retryable → dead, replay command + admin action |
 | V2-24 Shopify API resilience | Testing | PR #9 (merged): retries for 429/5xx/timeouts, GraphQL throttling, typed errors, 401 refresh, locked token refresh |
-| V2-05 Separate product create/update handlers | In review | PR #10: validated ProductData, per-topic handlers, stale skip before API call |
+| V2-05 Separate product create/update handlers | Testing | PR #10 (merged): validated ProductData, per-topic handlers, stale skip before API call |
 | V2-06 Product deletion and recovery | In review | soft delete with `is_deleted`/`deleted_at`, handle freed, restore on re-sync, `.alive()` read paths |
 | Everything else | To do | see the plan below |
 
@@ -79,7 +79,6 @@ Batches run top to bottom; tasks inside a batch are listed in working order.
 
 ## Known limitations
 
-- `products/delete` raises `NotImplementedError`; the event is retried every cycle (V2-06, V2-13).
 - `inventory_levels/update` triggers a full catalog sync per event (V2-07).
 - No backoff/dead-letter for failed events; multiple workers could process the same event (V2-11–13).
 - Variants deleted in Shopify are not removed locally until V2-06/V2-23.
