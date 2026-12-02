@@ -100,6 +100,14 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
   and extra fields. Stored `last_error` uses the same function.
 - Context lives in `contextvars` (`bind_log_context`). Ruff rule `T20` forbids `print()`.
 
+**Runtime** (V2-27, [`runbooks/deploy.md`](runbooks/deploy.md)): one Docker image (multi-stage,
+non-root, static files collected at build and served by WhiteNoise) runs three roles:
+`migrate` as a separate release step, `web` (gunicorn, `gunicorn.conf.py`) and `worker`
+(`process_shopify_webhooks --watch`). `docker-compose.yml` wires them with PostgreSQL.
+`HealthCheckMiddleware` answers `/healthz` (liveness, no DB) and `/readyz` (DB and
+migrations) first in the middleware stack, so probes skip host validation, the HTTPS
+redirect, authentication and request logging. CI builds the image and smoke-tests it.
+
 **Webhooks: receive fast, process later.**
 
 ```text

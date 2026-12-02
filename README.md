@@ -107,6 +107,9 @@ A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 | `DJANGO_SECURE_HSTS_PRELOAD` | — | `false` (opt-in) |
 | `DJANGO_LOG_FORMAT` | `console` (dev), `json` (prod) | `json` for log collectors |
 | `DJANGO_LOG_LEVEL` | `INFO` | |
+| `WEB_CONCURRENCY` / `GUNICORN_TIMEOUT` | `≤4` / `60` | gunicorn workers / request timeout |
+| `GUNICORN_FORWARDED_ALLOW_IPS` | `127.0.0.1` | your reverse proxy's address |
+| `DJANGO_DB_CONN_MAX_AGE` | `60` | seconds to reuse DB connections |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
 Production settings refuse to start if a required value is missing.
@@ -203,6 +206,16 @@ config/       settings (base/development/production), urls, pagination
 frontend/     React + Vite dashboard
 docs/         architecture and roadmap
 ```
+
+## Docker
+
+```bash
+cp .env.example .env      # fill in secrets; DJANGO_ALLOWED_HOSTS=localhost for local use
+docker compose up --build # db → migrate (once) → web (gunicorn :8000) + webhook worker
+```
+
+Health checks: `/healthz` (process up) and `/readyz` (database reachable, migrations applied).
+See [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) for building, releasing and rolling back.
 
 ## Known limitations
 
