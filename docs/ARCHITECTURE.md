@@ -57,8 +57,29 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
 60 seconds before expiry, and are excluded from admin and API output.
 
 **Reads.** GraphQL Admin API, cursor-paginated for products (50/page) and variants
-(100/page, with a follow-up query when a product has more). HTTP errors, invalid JSON,
-and GraphQL `errors` are all converted to `ShopifyAPIError`.
+(100/page, with a follow-up query when a product has more).
+
+**API resilience** (V2-24, `apps/shopify/client.py`):
+
+| Shopify answer | Client behaviour | Error raised (if it still fails) |
+| --- | --- | --- |
+| Timeout / connection error | retry with backoff (up to `SHOPIFY_HTTP_MAX_RETRIES`, 3) | `ShopifyRetryableError` |
+| HTTP 429 / 5xx | wait `Retry-After` (or backoff) and retry; a wait over `SHOPIFY_HTTP_MAX_RETRY_WAIT_SECONDS` (10) is not slept through | `ShopifyRetryableError` |
+| HTTP 401 | fetch a new token once, retry | `ShopifyPermanentError` |
+| Other HTTP 4xx | no retry | `ShopifyPermanentError` (`status_code` set) |
+| GraphQL `THROTTLED` (HTTP 200) | wait until the cost budget covers the query, retry | `ShopifyRetryableError` |
+| Other GraphQL `errors`, mutation `userErrors` | no retry (`raise_for_user_errors`) | `ShopifyPermanentError` |
+| Invalid JSON / unexpected shape | — | `ShopifyAPIError` |
+
+- Timeouts are split: connect 5s, read 30s (`SHOPIFY_HTTP_CONNECT_TIMEOUT_SECONDS` /
+  `_READ_TIMEOUT_SECONDS`).
+- The client keeps the last reported `throttleStatus`. Before a query it waits if the
+  budget, restored over the time since, is below the last query's cost.
+- Token refresh locks the `Shop` row: concurrent workers refresh once and reuse each
+  other's token.
+- Error messages carry the call and HTTP status only, never tokens, secrets or response bodies.
+- In the webhook retry policy, `ShopifyPermanentError` sends the event straight to `dead`;
+  `ShopifyRetryableError` and plain `ShopifyAPIError` use the normal backoff.
 
 **Webhooks: receive fast, process later.**
 

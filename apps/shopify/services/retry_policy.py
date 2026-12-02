@@ -14,9 +14,16 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from apps.shopify.client import ShopifyPermanentError
 from apps.shopify.webhooks.errors import NonRetryableWebhookError
 
-NON_RETRYABLE_ERRORS = (NonRetryableWebhookError, NotImplementedError, ValidationError)
+# ShopifyPermanentError: Shopify answered 4xx / GraphQL or user errors (V2-24).
+NON_RETRYABLE_ERRORS = (
+    NonRetryableWebhookError,
+    NotImplementedError,
+    ValidationError,
+    ShopifyPermanentError,
+)
 
 
 def is_retryable(error):

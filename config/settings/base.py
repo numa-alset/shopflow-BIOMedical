@@ -140,6 +140,13 @@ SHOPIFY_CLIENT_ID = os.getenv("SHOPIFY_CLIENT_ID", "")
 SHOPIFY_CLIENT_SECRET = os.getenv("SHOPIFY_CLIENT_SECRET", "")
 SHOPIFY_API_VERSION = os.getenv("SHOPIFY_API_VERSION", "2026-10")
 SHOPIFY_WEBHOOK_BASE_URL = os.getenv("SHOPIFY_WEBHOOK_BASE_URL", "")
+# Shopify API client (V2-24): timeouts and in-call retries for 429 / 5xx / timeouts.
+# A longer wait than MAX_RETRY_WAIT is left to the webhook event's retry policy below.
+SHOPIFY_HTTP_CONNECT_TIMEOUT_SECONDS = float(os.getenv("SHOPIFY_HTTP_CONNECT_TIMEOUT_SECONDS", "5"))
+SHOPIFY_HTTP_READ_TIMEOUT_SECONDS = float(os.getenv("SHOPIFY_HTTP_READ_TIMEOUT_SECONDS", "30"))
+SHOPIFY_HTTP_MAX_RETRIES = int(os.getenv("SHOPIFY_HTTP_MAX_RETRIES", "3"))
+SHOPIFY_HTTP_MAX_RETRY_WAIT_SECONDS = float(os.getenv("SHOPIFY_HTTP_MAX_RETRY_WAIT_SECONDS", "10"))
+
 # Webhook retry policy (V2-13): exponential backoff with jitter, then dead.
 # Delay after attempt n is base × 2^(n-1) seconds (capped), randomised between half and full.
 SHOPIFY_WEBHOOK_MAX_ATTEMPTS = int(os.getenv("SHOPIFY_WEBHOOK_MAX_ATTEMPTS", "5"))

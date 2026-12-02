@@ -3,7 +3,7 @@
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from apps.shopify.client import ShopifyAPIError, ShopifyClient
+from apps.shopify.client import ShopifyAPIError, ShopifyClient, raise_for_user_errors
 from apps.shopify.constants import SHOPIFY_WEBHOOK_REGISTRATION_TOPICS
 from apps.shops.models import Shop
 
@@ -111,12 +111,7 @@ class ShopifyWebhookRegistrationService:
 
         result = data["webhookSubscriptionCreate"]
 
-        errors = result.get("userErrors", [])
-
-        if errors:
-            raise ShopifyAPIError(
-                f"Could not register {topic}: {errors}"
-            )
+        raise_for_user_errors(result, f"webhook registration for {topic}")
 
         subscription = result.get("webhookSubscription")
 
