@@ -24,7 +24,8 @@ def update_variant_minimum_stock(
     if minimum_stock is not None and minimum_stock < 0:
         raise InvalidMinimumStockError("Minimum stock cannot be negative.")
 
-    variants = ProductVariant.objects.select_for_update().filter(id=variant_id)
+    # Deleted variants are not part of the catalog any more.
+    variants = ProductVariant.objects.alive().select_for_update().filter(id=variant_id)
     if shop_id is not None:
         variants = variants.filter(shop_id=shop_id)
     variant = variants.first()

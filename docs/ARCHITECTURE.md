@@ -166,8 +166,19 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
   full product from GraphQL so the latest Shopify state wins. Create for an existing product
   updates it, and update for an unknown product creates it. An `updated_at` older than the
   stored one is skipped without calling Shopify. A product already deleted in Shopify is
-  skipped (`products/delete` handles it). Variants that Shopify no longer lists are reported
-  (`variants_missing_in_shopify`) and kept until soft deletion (V2-06).
+  skipped (`products/delete` handles it). Variants that Shopify no longer lists are
+  soft-deleted (`variants_soft_deleted`).
+- **Deletion** (V2-06): `products/delete` soft-deletes the product and its variants
+  (`is_deleted`, `deleted_at`). Rows stay, so order lines keep their snapshot and variant link.
+  The slug is renamed (`<slug>-deleted-<pk>`), because Shopify lets a new product reuse the
+  handle. A duplicate delete changes nothing, and a delete for an unknown product is skipped.
+  A later create or update for the same Shopify ID **restores** the product and the variants
+  Shopify still lists (`product_restored`).
+- **Hiding deleted rows**: read paths use `.alive()` (product and variant API, low/out-of-stock,
+  selectors, minimum-stock update). The default manager still returns every row on purpose:
+  the sync must find a deleted product to restore it, and a filtering default manager would make
+  `update_or_create` collide with the unique constraints. The admin shows deleted rows, with an
+  "is deleted" filter.
 - **One validated shape**: `services/product_payloads.py` turns GraphQL products and webhook
   payloads into `ProductData` / `VariantData` / `ProductReference`. Bad data raises
   `InvalidShopifyProductData`, which is a `ValidationError`, so the event goes straight to
@@ -189,7 +200,7 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
 | Network / HTTP / invalid JSON / GraphQL errors | `ShopifyAPIError` → 502, shop marked `error` with `last_error` |
 | Bad webhook signature | 401, nothing stored |
 | Handler failure (retryable) | event → `retry` with backoff; `dead` after `SHOPIFY_WEBHOOK_MAX_ATTEMPTS` (5) |
-| Handler failure (not retryable) | event → `dead` at once (unsupported topic, invalid payload, inactive shop, not implemented) |
+| Handler failure (not retryable) | event → `dead` at once (unsupported topic, invalid payload, inactive shop) |
 | Invalid payload values | `ValidationError` before anything is written |
 
 Generic messages are returned to API clients; details go to logs.

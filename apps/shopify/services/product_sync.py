@@ -1,6 +1,7 @@
 import logging
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.products.models import Product, ProductVariant
 from apps.shopify.client import ShopifyAPIError, ShopifyClient
@@ -308,16 +309,16 @@ class ProductSyncService:
     def sync_product_data(self, data):
         """Create or update one product and its variants from validated ProductData.
 
-        Returns counts plus ``skipped_stale`` (data older than what we have) and
-        ``variants_missing_in_shopify`` (local variants Shopify no longer lists;
-        kept for now, V2-06 adds soft deletion).
+        Returns counts plus ``skipped_stale`` (data older than what we have),
+        ``product_restored`` (it had been soft-deleted) and ``variants_soft_deleted``
+        (local variants Shopify no longer lists, now soft-deleted; V2-06).
         """
         # Lock the existing row so concurrent syncs of one product run one at a time,
         # then refuse data older than what we already applied.
         existing = (
             Product.objects.select_for_update()
             .filter(shop=self.shop, shopify_product_id=data.shopify_id)
-            .only("pk", "shopify_updated_at")
+            .only("pk", "shopify_updated_at", "is_deleted")
             .first()
         )
         if (
@@ -334,9 +335,10 @@ class ProductSyncService:
             )
             return {
                 "product_created": False,
+                "product_restored": False,
                 "variants_created": 0,
                 "variants_updated": 0,
-                "variants_missing_in_shopify": 0,
+                "variants_soft_deleted": 0,
                 "skipped_stale": True,
             }
 
@@ -346,6 +348,9 @@ class ProductSyncService:
             "description": data.description,
             "status": data.status,
             "shop": self.shop,
+            # Showing up in Shopify again restores a soft-deleted product.
+            "is_deleted": False,
+            "deleted_at": None,
         }
         if data.updated_at:
             product_defaults["shopify_updated_at"] = data.updated_at
@@ -372,6 +377,8 @@ class ProductSyncService:
                         "price": variant.price,
                         "inventory_quantity": variant.inventory_quantity,
                         "shopify_inventory_item_id": variant.inventory_item_id,
+                        "is_deleted": False,
+                        "deleted_at": None,
                     },
                 )
                 if variant_created:
@@ -387,24 +394,32 @@ class ProductSyncService:
                 "Check duplicate slugs or inventory item IDs."
             ) from error
 
-        missing = product.variants.exclude(
-            shopify_variant_id__in=[variant.shopify_id for variant in data.variants]
-        ).exclude(shopify_variant_id__isnull=True)
-        variants_missing = missing.count()
-        if variants_missing:
-            logger.warning(
-                "Shopify no longer lists %s variant(s) of product %s: %s. "
-                "Kept locally until soft deletion (V2-06).",
-                variants_missing,
+        # Variants Shopify no longer lists: soft-delete (order lines may reference them).
+        dropped = (
+            product.variants.alive()
+            .exclude(shopify_variant_id__in=[variant.shopify_id for variant in data.variants])
+            .exclude(shopify_variant_id__isnull=True)
+        )
+        dropped_ids = list(dropped.values_list("shopify_variant_id", flat=True))
+        variants_soft_deleted = 0
+        if dropped_ids:
+            now = timezone.now()
+            variants_soft_deleted = dropped.update(
+                is_deleted=True, deleted_at=now, updated_at=now
+            )
+            logger.info(
+                "Soft-deleted %s variant(s) of %s that Shopify no longer lists: %s",
+                variants_soft_deleted,
                 data.shopify_id,
-                list(missing.values_list("shopify_variant_id", flat=True)),
+                dropped_ids,
             )
 
         return {
             "product_created": product_created,
             "variants_created": variants_created,
             "variants_updated": variants_updated,
-            "variants_missing_in_shopify": variants_missing,
+            "variants_soft_deleted": variants_soft_deleted,
+            "product_restored": bool(existing and existing.is_deleted),
             "skipped_stale": False,
         }
 

@@ -11,6 +11,7 @@ from apps.shopify.constants import (
     PRODUCT_UPDATE_TOPIC,
 )
 from apps.shopify.services.order_sync import OrderSyncService
+from apps.shopify.services.product_deletion import soft_delete_product
 from apps.shopify.services.product_payloads import (
     product_from_graphql,
     product_reference_from_webhook,
@@ -186,16 +187,13 @@ def _sync_product_from_webhook(event):
 
 
 def handle_product_delete(event):
-    """
-    Handle product deletion.
+    """products/delete: soft-delete the product and its variants (V2-06).
 
-    Implementation will be added after inspecting
-    the local Product model and its relationships.
+    The payload only carries the product ID. Order lines keep their snapshot and
+    their variant link; a later create/update for the same product restores it.
     """
-
-    raise NotImplementedError(
-        "Product deletion handling is not implemented yet."
-    )
+    reference = product_reference_from_webhook(event.payload)
+    return soft_delete_product(event.shop, reference.shopify_id)
 
 
 def handle_inventory_update(event):

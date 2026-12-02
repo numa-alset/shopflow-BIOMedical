@@ -124,9 +124,10 @@ class WorkerRetryTests(EventMixin, TestCase):
         self.assertIn("still down", event.last_error)
 
     def test_non_retryable_error_goes_straight_to_dead(self):
-        event = self.make_event(topic="products/delete")
+        event = self.make_event()
 
-        self.run_worker()  # products/delete raises NotImplementedError today
+        with patch(WORKER, side_effect=NotImplementedError("not supported yet")):
+            self.run_worker()
 
         event.refresh_from_db()
         self.assertEqual(event.status, S.DEAD)

@@ -221,7 +221,7 @@ class ProductHandlerTests(TestCase):
         self.assertFalse(Product.objects.exists())
 
     @patch(FETCH)
-    def test_variant_removed_in_shopify_is_reported_and_kept(self, fetch):
+    def test_variant_removed_in_shopify_is_soft_deleted(self, fetch):
         self.sync_existing(
             variants=[
                 {"id": "gid://shopify/ProductVariant/1", "price": "1"},
@@ -237,9 +237,10 @@ class ProductHandlerTests(TestCase):
             self.event("products/update", webhook_payload("2026-12-02T10:05:00Z"))
         )
 
-        self.assertEqual(result["variants_missing_in_shopify"], 1)
-        # Kept until V2-06 adds soft deletion; order history may reference it.
+        self.assertEqual(result["variants_soft_deleted"], 1)
+        # Soft-deleted (V2-06), not removed: order history may reference it.
         self.assertEqual(ProductVariant.objects.count(), 2)
+        self.assertEqual(ProductVariant.objects.alive().count(), 1)
 
     @patch(FETCH)
     def test_topics_are_dispatched_to_their_own_handler(self, fetch):

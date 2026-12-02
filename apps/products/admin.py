@@ -48,10 +48,13 @@ class ProductAdmin(admin.ModelAdmin):
         "shopify_product_id",
         "status",
         "variants_count",
+        "is_deleted",
         "created_at",
     )
 
+    # Soft-deleted products stay visible here (filter "is deleted").
     list_filter = (
+        "is_deleted",
         "status",
         "created_at",
     )
@@ -68,6 +71,8 @@ class ProductAdmin(admin.ModelAdmin):
         "slug",
         "description",
         "status",
+        "is_deleted",
+        "deleted_at",
         "created_at",
         "updated_at",
     )
@@ -103,6 +108,7 @@ class ProductVariantAdmin(admin.ModelAdmin):
     list_editable = ("minimum_stock",)
 
     list_filter = (
+        "is_deleted",
         "product",
         "minimum_stock",
         "inventory_quantity",

@@ -1,6 +1,21 @@
 from django.db import models
 
 
+class SoftDeleteQuerySet(models.QuerySet):
+    """Soft-deleted rows stay in the table (order history, restore) but are hidden
+    from the catalog. The default manager deliberately returns *all* rows: the
+    Shopify sync must find a deleted product to restore it, and a filtering default
+    manager would make `update_or_create` collide with the unique constraints.
+    Read paths call `.alive()`.
+    """
+
+    def alive(self):
+        return self.filter(is_deleted=False)
+
+    def deleted(self):
+        return self.filter(is_deleted=True)
+
+
 class Product(models.Model):
 
     shopify_product_id = models.CharField(
@@ -35,6 +50,13 @@ class Product(models.Model):
         blank=True,
         related_name="products",
     )
+
+    # Set when Shopify deletes the product (products/delete). Cleared again if the
+    # product shows up in a later sync. See SoftDeleteQuerySet.
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = SoftDeleteQuerySet.as_manager()
 
     class Meta:
         ordering = ["name"]
@@ -115,6 +137,12 @@ class ProductVariant(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
+
+    # Set when the product is deleted in Shopify or Shopify no longer lists the variant.
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = SoftDeleteQuerySet.as_manager()
 
     class Meta:
         ordering = ["sku"]
