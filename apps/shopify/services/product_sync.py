@@ -1,12 +1,13 @@
 import logging
-from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.utils.dateparse import parse_datetime
-from django.utils.text import slugify
 
 from apps.products.models import Product, ProductVariant
 from apps.shopify.client import ShopifyAPIError, ShopifyClient
+from apps.shopify.services.product_payloads import (
+    InvalidShopifyProductData,
+    product_from_graphql,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -295,187 +296,115 @@ class ProductSyncService:
             self._product_service = ShopifyProductService(shop=self.shop)
         return self._product_service
 
-    @staticmethod
-    def _validate_product(shopify_product):
-
-        if not shopify_product.get("id"):
-            raise ValueError("Shopify product ID is missing.")
-
-        if not shopify_product.get("title"):
-            raise ValueError("Shopify product title is missing.")
-
-        if not shopify_product.get("handle"):
-            raise ValueError("Shopify product handle is missing.")
-
-    @staticmethod
-    def _validate_variant(shopify_variant):
-
-        if not shopify_variant.get("id"):
-            raise ValueError("Shopify variant ID is missing.")
-
-        if shopify_variant.get("price") is None:
-            raise ValueError("Shopify variant price is missing.")
-
-        try:
-            price = Decimal(str(shopify_variant["price"]))
-
-        except (InvalidOperation, TypeError, ValueError) as error:
-            raise ValueError("Invalid Shopify variant price.") from error
-
-        if not price.is_finite() or price < 0:
-            raise ValueError("Shopify variant price must be non-negative.")
-
-        return price
-
-    @staticmethod
-    def _get_product_defaults(shopify_product):
-
-        return {
-            "name": shopify_product["title"],
-            "slug": slugify(shopify_product["handle"]),
-            "description": shopify_product.get(
-                "descriptionHtml"
-            ) or "",
-            "status": shopify_product.get("status", "ACTIVE"),
-        }
-
-    @staticmethod
-    def _get_variant_defaults(shopify_variant, product):
-
-        price = ProductSyncService._validate_variant(
-            shopify_variant
-        )
-
-        inventory_item = shopify_variant.get("inventoryItem") or {}
-
-        inventory_quantity = (
-            shopify_variant.get("inventoryQuantity")
-        )
-
-        if inventory_quantity is None:
-            inventory_quantity = 0
-
-        inventory_quantity = int(inventory_quantity)
-
-        if inventory_quantity < 0:
-            raise ValueError(
-                "Shopify inventory quantity cannot be negative."
-            )
-
-        return {
-            "product": product,
-            "title": shopify_variant.get("title") or "Default",
-            "sku": shopify_variant.get("sku") or "",
-            "price": price,
-            "inventory_quantity": inventory_quantity,
-            "shopify_inventory_item_id": inventory_item.get("id"),
-        }
-
     # --------------------------------------------------
     # SYNC ONE PRODUCT
     # --------------------------------------------------
 
-    @staticmethod
-    def _shopify_updated_at(shopify_product):
-        value = shopify_product.get("updatedAt")
-        if not value:
-            return None
-        parsed = parse_datetime(str(value).replace("Z", "+00:00"))
-        if parsed is None:
-            raise ValueError("Invalid Shopify product updatedAt.")
-        return parsed
+    def sync_product(self, shopify_product):
+        """Validate a GraphQL product and store it. See ``sync_product_data``."""
+        return self.sync_product_data(product_from_graphql(shopify_product))
 
     @transaction.atomic
-    def sync_product(self, shopify_product):
+    def sync_product_data(self, data):
+        """Create or update one product and its variants from validated ProductData.
 
-        self._validate_product(shopify_product)
-
-        product_defaults = self._get_product_defaults(
-            shopify_product
-        )
-
-        incoming_updated_at = self._shopify_updated_at(shopify_product)
-
+        Returns counts plus ``skipped_stale`` (data older than what we have) and
+        ``variants_missing_in_shopify`` (local variants Shopify no longer lists;
+        kept for now, V2-06 adds soft deletion).
+        """
         # Lock the existing row so concurrent syncs of one product run one at a time,
         # then refuse data older than what we already applied.
         existing = (
             Product.objects.select_for_update()
-            .filter(shop=self.shop, shopify_product_id=shopify_product["id"])
+            .filter(shop=self.shop, shopify_product_id=data.shopify_id)
             .only("pk", "shopify_updated_at")
             .first()
         )
         if (
             existing
-            and incoming_updated_at
+            and data.updated_at
             and existing.shopify_updated_at
-            and incoming_updated_at < existing.shopify_updated_at
+            and data.updated_at < existing.shopify_updated_at
         ):
             logger.info(
                 "Skipping stale Shopify product data: product=%s incoming=%s stored=%s",
-                shopify_product["id"],
-                incoming_updated_at,
+                data.shopify_id,
+                data.updated_at,
                 existing.shopify_updated_at,
             )
             return {
                 "product_created": False,
                 "variants_created": 0,
                 "variants_updated": 0,
+                "variants_missing_in_shopify": 0,
                 "skipped_stale": True,
             }
 
-        if incoming_updated_at:
-            product_defaults["shopify_updated_at"] = incoming_updated_at
+        product_defaults = {
+            "name": data.title,
+            "slug": data.slug,
+            "description": data.description,
+            "status": data.status,
+            "shop": self.shop,
+        }
+        if data.updated_at:
+            product_defaults["shopify_updated_at"] = data.updated_at
 
         try:
-
-            product, product_created = (
-                Product.objects.update_or_create(
-                    shopify_product_id=shopify_product["id"],
-                    shop=self.shop,
-                    defaults={**product_defaults, "shop": self.shop},
-                )
+            product, product_created = Product.objects.update_or_create(
+                shopify_product_id=data.shopify_id,
+                shop=self.shop,
+                defaults=product_defaults,
             )
 
             variants_created = 0
             variants_updated = 0
 
-            for shopify_variant in shopify_product.get(
-                "variants", []
-            ):
-
-                variant_defaults = self._get_variant_defaults(
-                    shopify_variant,
-                    product,
+            for variant in data.variants:
+                _, variant_created = ProductVariant.objects.update_or_create(
+                    shopify_variant_id=variant.shopify_id,
+                    shop=self.shop,
+                    defaults={
+                        "product": product,
+                        "shop": self.shop,
+                        "title": variant.title,
+                        "sku": variant.sku,
+                        "price": variant.price,
+                        "inventory_quantity": variant.inventory_quantity,
+                        "shopify_inventory_item_id": variant.inventory_item_id,
+                    },
                 )
-
-                variant, variant_created = (
-                    ProductVariant.objects.update_or_create(
-                        shopify_variant_id=shopify_variant["id"],
-                        shop=self.shop,
-                        defaults={
-                            **variant_defaults,
-                            "shop": self.shop,
-                        },
-                    )
-                )
-
                 if variant_created:
                     variants_created += 1
                 else:
                     variants_updated += 1
 
         except IntegrityError as error:
-
-            raise ValueError(
+            # Local conflict (duplicate slug or inventory item); retrying won't fix it.
+            raise InvalidShopifyProductData(
                 "Database integrity error while synchronizing "
-                f"Shopify product {shopify_product['id']}. "
+                f"Shopify product {data.shopify_id}. "
                 "Check duplicate slugs or inventory item IDs."
             ) from error
+
+        missing = product.variants.exclude(
+            shopify_variant_id__in=[variant.shopify_id for variant in data.variants]
+        ).exclude(shopify_variant_id__isnull=True)
+        variants_missing = missing.count()
+        if variants_missing:
+            logger.warning(
+                "Shopify no longer lists %s variant(s) of product %s: %s. "
+                "Kept locally until soft deletion (V2-06).",
+                variants_missing,
+                data.shopify_id,
+                list(missing.values_list("shopify_variant_id", flat=True)),
+            )
 
         return {
             "product_created": product_created,
             "variants_created": variants_created,
             "variants_updated": variants_updated,
+            "variants_missing_in_shopify": variants_missing,
             "skipped_stale": False,
         }
 

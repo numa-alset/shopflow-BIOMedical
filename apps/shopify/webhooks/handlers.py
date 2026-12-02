@@ -9,12 +9,15 @@ from apps.shopify.constants import (
     PRODUCT_CREATE_TOPIC,
     PRODUCT_DELETE_TOPIC,
     PRODUCT_UPDATE_TOPIC,
-    SHOPIFY_PRODUCT_GID_PREFIX,
 )
 from apps.shopify.services.order_sync import OrderSyncService
+from apps.shopify.services.product_payloads import (
+    product_from_graphql,
+    product_reference_from_webhook,
+)
 from apps.shopify.services.product_sync import (
+    ProductSyncService,
     get_shopify_product,
-    sync_product,
     sync_products,
 )
 from apps.shopify.services.retry_policy import is_retryable
@@ -30,29 +33,6 @@ __all__ = [
     "ShopifyWebhookProcessingError",
     "process_webhook_event",
 ]
-
-
-def get_shopify_product_gid(payload):
-    """
-    Extract the Shopify product ID from a webhook payload
-    and return it in GraphQL GID format.
-    """
-
-    # Shopify webhook payloads can include the GraphQL ID.
-    graphql_id = payload.get("admin_graphql_api_id")
-
-    if graphql_id:
-        return graphql_id
-
-    # Otherwise, convert the numeric REST ID into a GraphQL GID.
-    product_id = payload.get("id")
-
-    if not product_id:
-        raise ShopifyWebhookProcessingError(
-            "Product ID is missing from webhook payload."
-        )
-
-    return f"{SHOPIFY_PRODUCT_GID_PREFIX}{product_id}"
 
 
 def process_webhook_event(event):
@@ -72,8 +52,11 @@ def process_webhook_event(event):
                 "Webhook event is not associated with an active shop."
             )
 
-        if event.topic in (PRODUCT_CREATE_TOPIC, PRODUCT_UPDATE_TOPIC):
-            return handle_product_change(event)
+        if event.topic == PRODUCT_CREATE_TOPIC:
+            return handle_product_create(event)
+
+        elif event.topic == PRODUCT_UPDATE_TOPIC:
+            return handle_product_update(event)
 
         elif event.topic == PRODUCT_DELETE_TOPIC:
             return handle_product_delete(event)
@@ -125,15 +108,25 @@ def handle_order_create(event):
     return order
 
 
-def handle_product_change(event):
-    """
-    Handle product creation and updates.
+def handle_product_create(event):
+    """products/create. A product we already have is updated instead (idempotent)."""
+    return _sync_product_from_webhook(event)
 
-    Also handles variant changes because Shopify sends
-    products/update when a product's variants are changed.
-    """
 
-    product_gid = get_shopify_product_gid(event.payload)
+def handle_product_update(event):
+    """products/update, also sent when variants change. A product we don't have
+    yet (its create event was lost or is still queued) is created."""
+    return _sync_product_from_webhook(event)
+
+
+def _sync_product_from_webhook(event):
+    """Fetch the latest product from Shopify and store it.
+
+    The webhook payload only supplies the product ID and ``updated_at``; the
+    full product (all variants, current stock) comes from the GraphQL API so
+    the latest Shopify state always wins.
+    """
+    reference = product_reference_from_webhook(event.payload)
 
     with transaction.atomic():
         # Lock the local product (if it exists) *before* fetching it. A concurrent
@@ -141,33 +134,55 @@ def handle_product_change(event):
         # latest Shopify state always wins, even when updatedAt does not change
         # (inventory-only changes). New products have no row to lock; the unique
         # constraint on (shop, shopify_product_id) covers that case.
-        list(
+        existing = (
             Product.objects.select_for_update()
-            .filter(shop=event.shop, shopify_product_id=product_gid)
-            .values_list("pk", flat=True)
+            .filter(shop=event.shop, shopify_product_id=reference.shopify_id)
+            .only("pk", "shopify_updated_at")
+            .first()
         )
 
-        logger.info(
-            "Retrieving latest Shopify product: %s",
-            product_gid,
-        )
+        if (
+            existing
+            and reference.updated_at
+            and existing.shopify_updated_at
+            and reference.updated_at < existing.shopify_updated_at
+        ):
+            # An older delivery (out of order or replayed): no need to ask Shopify.
+            logger.info(
+                "Skipping stale %s for %s (webhook %s < stored %s)",
+                event.topic,
+                reference.shopify_id,
+                reference.updated_at,
+                existing.shopify_updated_at,
+            )
+            return {"action": "skipped_stale", "product": reference.shopify_id}
 
-        # Retrieve the latest product, including its variants.
-        shopify_product = get_shopify_product(product_gid, shop=event.shop)
+        logger.info("Retrieving latest Shopify product: %s", reference.shopify_id)
+        shopify_product = get_shopify_product(reference.shopify_id, shop=event.shop)
 
         if not shopify_product:
-            raise ShopifyWebhookProcessingError(
-                f"Shopify product {product_gid} was not found."
+            # Deleted in Shopify after this event was sent; products/delete handles it.
+            logger.info(
+                "Shopify product %s no longer exists, skipping %s",
+                reference.shopify_id,
+                event.topic,
             )
+            return {
+                "action": "skipped_missing_in_shopify",
+                "product": reference.shopify_id,
+            }
 
-        result = sync_product(shopify_product, shop=event.shop)
+        result = ProductSyncService(shop=event.shop).sync_product_data(
+            product_from_graphql(shopify_product)
+        )
 
-    logger.info(
-        "Product synchronized successfully: %s",
-        result,
-    )
+    if result["skipped_stale"]:
+        action = "skipped_stale"
+    else:
+        action = "created" if result["product_created"] else "updated"
 
-    return result
+    logger.info("Product %s %s: %s", reference.shopify_id, action, result)
+    return {"action": action, "product": reference.shopify_id, **result}
 
 
 def handle_product_delete(event):

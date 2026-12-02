@@ -161,6 +161,17 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
   (which handles a concurrent insert by re-reading) + a transaction around order and items.
   A replayed order returns the existing row and creates no items.
 - **Duplicate webhooks**: unique `(shop, webhook_id)`.
+- **Product webhooks** (V2-05): `products/create` and `products/update` have their own
+  handlers. Both read only the product ID and `updated_at` from the payload, then fetch the
+  full product from GraphQL so the latest Shopify state wins. Create for an existing product
+  updates it, and update for an unknown product creates it. An `updated_at` older than the
+  stored one is skipped without calling Shopify. A product already deleted in Shopify is
+  skipped (`products/delete` handles it). Variants that Shopify no longer lists are reported
+  (`variants_missing_in_shopify`) and kept until soft deletion (V2-06).
+- **One validated shape**: `services/product_payloads.py` turns GraphQL products and webhook
+  payloads into `ProductData` / `VariantData` / `ProductReference`. Bad data raises
+  `InvalidShopifyProductData`, which is a `ValidationError`, so the event goes straight to
+  `dead`.
 - **Sync**: `update_or_create` keyed by Shopify GID inside one transaction per product;
   a bad variant rolls back that product only. Data older than `Product.shopify_updated_at`
   is skipped.
