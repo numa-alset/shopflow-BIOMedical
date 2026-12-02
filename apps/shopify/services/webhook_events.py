@@ -8,9 +8,19 @@ Every status change goes through this module. Each change is one guarded
   ``StaleEventState`` instead of being silently overwritten.
 
 Retry timing (backoff, attempt limits) is decided by the caller; this module
-only records the outcome. Claiming events safely across workers is V2-12.
+only records the outcome.
+
+Workers take work with ``claim_due_events`` (V2-12): due rows are locked with
+``SELECT ... FOR UPDATE SKIP LOCKED`` and moved to ``processing`` in one
+transaction, so two workers never get the same event. An event left in
+``processing`` by a crashed worker is claimed again once its lease
+(``SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS``) has run out.
 """
 
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
@@ -115,3 +125,52 @@ def due_events(*, now=None, limit=10):
         .select_related("shop")
         .order_by("received_at", "pk")[:limit]
     )
+
+
+def _lease_cutoff(now):
+    return now - timedelta(seconds=settings.SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS)
+
+
+def lockable_due_events(now):
+    """Due events, row-locked, skipping rows another transaction already holds.
+
+    Must be evaluated inside ``transaction.atomic()``. Due means: pending, a retry
+    whose time has come, or processing past its lease (the worker died).
+    """
+    stuck = Q(status=S.PROCESSING) & (
+        Q(started_at__lt=_lease_cutoff(now)) | Q(started_at__isnull=True)
+    )
+    due = Q(status=S.PENDING) | Q(status=S.RETRY, next_attempt_at__lte=now) | stuck
+    return (
+        ShopifyWebhookEvent.objects.select_for_update(skip_locked=True)
+        .filter(due)
+        .order_by("received_at", "pk")
+    )
+
+
+def _reclaim(event, now):
+    """processing (lease expired) → processing: a new attempt by this worker."""
+    updated = ShopifyWebhookEvent.objects.filter(pk=event.pk, status=S.PROCESSING).update(
+        attempts=F("attempts") + 1, started_at=now
+    )
+    if not updated:
+        raise StaleEventState(f"Webhook event #{event.pk} is no longer processing")
+    event.refresh_from_db(fields=["attempts", "started_at"])
+    return event
+
+
+def claim_due_events(*, limit=10, now=None):
+    """Lock up to ``limit`` due events and move them to processing, oldest first.
+
+    The rows are locked and updated in one transaction, so a concurrent worker
+    skips them and picks other events instead.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        events = list(lockable_due_events(now)[:limit])
+        for event in events:
+            if event.status == S.PROCESSING:
+                _reclaim(event, now)
+            else:
+                mark_processing(event)
+    return events
