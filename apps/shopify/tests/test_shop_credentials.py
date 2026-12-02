@@ -40,7 +40,7 @@ class ShopifyShopCredentialTests(TestCase):
 
     @patch("apps.shopify.client.requests.post")
     def test_token_is_encrypted_and_reused_for_its_shop(self, post):
-        response = Mock()
+        response = Mock(status_code=200)
         response.json.return_value = {
             "access_token": "per-shop-secret-token",
             "expires_in": 3600,
