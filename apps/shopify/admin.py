@@ -1,6 +1,8 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
-from apps.shopify.models import ShopifyWebhookEvent
+from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus
+from apps.shopify.services import webhook_events
+from apps.shopify.services.webhook_events import StaleEventState
 
 
 @admin.register(ShopifyWebhookEvent)
@@ -8,8 +10,11 @@ class ShopifyWebhookEventAdmin(admin.ModelAdmin):
     """Read-only view of webhook deliveries.
 
     Status changes go through apps.shopify.services.webhook_events, never by
-    editing rows here. Replaying dead events arrives with V2-13.
+    editing rows here. Users with the "Can replay dead webhook events"
+    permission get a replay action for dead events.
     """
+
+    actions = ["replay_dead_events"]
 
     list_display = (
         "id",
@@ -43,3 +48,27 @@ class ShopifyWebhookEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def has_replay_permission(self, request):
+        return request.user.has_perm("shopify.replay_shopifywebhookevent")
+
+    @admin.action(
+        description="Replay selected dead events",
+        permissions=["replay"],
+    )
+    def replay_dead_events(self, request, queryset):
+        replayed = skipped = 0
+        for event in queryset.order_by("received_at", "pk"):
+            if event.status != WebhookEventStatus.DEAD:
+                skipped += 1
+                continue
+            try:
+                webhook_events.requeue(event)
+                replayed += 1
+            except StaleEventState:
+                skipped += 1
+        self.message_user(request, f"Replayed {replayed} dead event(s).", messages.SUCCESS)
+        if skipped:
+            self.message_user(
+                request, f"Skipped {skipped} event(s) that were not dead.", messages.WARNING
+            )

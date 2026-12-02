@@ -192,7 +192,7 @@ class DueEventsTests(WebhookEventTestMixin, TestCase):
         self.assertEqual(len(webhook_events.due_events(limit=2)), 2)
 
 
-@override_settings(SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS=120)
+@override_settings(SHOPIFY_WEBHOOK_RETRY_BASE_SECONDS=120)
 class ProcessWebhooksCommandTests(WebhookEventTestMixin, TestCase):
     def run_worker(self):
         call_command("process_shopify_webhooks", stdout=StringIO())
@@ -221,7 +221,8 @@ class ProcessWebhooksCommandTests(WebhookEventTestMixin, TestCase):
         self.assertEqual(process.call_count, 1)
         self.assertEqual(event.status, S.RETRY)
         self.assertEqual(event.last_error, "Shopify is down")
-        self.assertGreaterEqual(event.next_attempt_at, before + timedelta(seconds=120))
+        # First retry waits between half and the full base delay (jitter).
+        self.assertGreaterEqual(event.next_attempt_at, before + timedelta(seconds=60))
 
     @patch("apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event")
     def test_finished_events_are_not_processed_again(self, process):

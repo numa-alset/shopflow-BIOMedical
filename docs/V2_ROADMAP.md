@@ -16,7 +16,8 @@ recommended order for the rest.
 | V2-26 Rate limiting behind a proxy | Testing | PR #2 (fixes X-Forwarded-For throttle bypass) |
 | V2-34 Shop connection model | Testing | PR #3, ADR 0001: client credentials, own stores |
 | V2-11 Webhook event state machine | Testing | PR #5 (merged): status lifecycle, guarded transitions, admin |
-| V2-12 Idempotent, concurrency-safe processing | In review | SKIP LOCKED claiming, lease reclaim, transaction per event, out-of-order guard |
+| V2-12 Idempotent, concurrency-safe processing | In review | PR #6: SKIP LOCKED claiming, lease reclaim, transaction per event, out-of-order guard |
+| V2-13 Retry policy and dead letters | In review | backoff with jitter, max 5 attempts, non-retryable → dead, replay command + admin action |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)
