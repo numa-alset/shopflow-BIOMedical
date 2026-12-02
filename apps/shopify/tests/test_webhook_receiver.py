@@ -2,6 +2,8 @@ import base64
 import hashlib
 import hmac
 import json
+from datetime import datetime
+from datetime import timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
@@ -9,7 +11,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.shopify.models import ShopifyWebhookEvent
+from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus
 from apps.shops.models import Shop
 
 
@@ -88,6 +90,28 @@ class ShopifyWebhookSecurityTests(APITestCase):
         response = self.client.post(self.url, self.body, **headers)
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_new_event_is_stored_as_pending_with_trigger_time(self):
+        headers = self.signed_headers()
+        headers["HTTP_X_SHOPIFY_TRIGGERED_AT"] = "2026-12-02T10:15:30.123Z"
+
+        self.client.post(self.url, self.body, **headers)
+
+        event = ShopifyWebhookEvent.objects.get()
+        self.assertEqual(event.status, WebhookEventStatus.PENDING)
+        self.assertEqual(
+            event.triggered_at,
+            datetime(2026, 12, 2, 10, 15, 30, 123000, tzinfo=dt_timezone.utc),
+        )
+
+    def test_unparseable_trigger_time_is_ignored(self):
+        headers = self.signed_headers()
+        headers["HTTP_X_SHOPIFY_TRIGGERED_AT"] = "not-a-date"
+
+        response = self.client.post(self.url, self.body, **headers)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(ShopifyWebhookEvent.objects.get().triggered_at)
 
     def test_unknown_shop_domain_is_rejected(self):
         headers = self.signed_headers()

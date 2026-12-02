@@ -140,6 +140,8 @@ SHOPIFY_CLIENT_ID = os.getenv("SHOPIFY_CLIENT_ID", "")
 SHOPIFY_CLIENT_SECRET = os.getenv("SHOPIFY_CLIENT_SECRET", "")
 SHOPIFY_API_VERSION = os.getenv("SHOPIFY_API_VERSION", "2026-10")
 SHOPIFY_WEBHOOK_BASE_URL = os.getenv("SHOPIFY_WEBHOOK_BASE_URL", "")
+# Delay before a failed webhook event is tried again (V2-13 replaces this with backoff).
+SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS = int(os.getenv("SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS", "60"))
 # Dedicated key for encrypting stored shop access tokens. It intentionally
 # does NOT fall back to DJANGO_SECRET_KEY: rotating the Django secret must not
 # make stored Shopify tokens undecryptable.

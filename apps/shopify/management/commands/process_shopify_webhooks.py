@@ -1,15 +1,21 @@
 # python manage.py process_shopify_webhooks --watch
+import logging
 import time
+from datetime import timedelta
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.shopify.models import ShopifyWebhookEvent
+from apps.shopify.services import webhook_events
+from apps.shopify.services.webhook_events import StaleEventState
 from apps.shopify.webhooks.handlers import process_webhook_event
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Process pending Shopify webhook events."
+    help = "Process due Shopify webhook events (pending, or retries whose time has come)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -37,54 +43,17 @@ class Command(BaseCommand):
         watch = options["watch"]
         interval = options["interval"]
 
-        self.stdout.write(
-            self.style.SUCCESS("Shopify webhook processor started.")
-        )
+        self.stdout.write(self.style.SUCCESS("Shopify webhook processor started."))
 
         try:
             while True:
-                pending_events = list(
-                    ShopifyWebhookEvent.objects.filter(
-                        processed=False
-                    ).order_by("received_at")[:limit]
-                )
+                events = webhook_events.due_events(limit=limit)
 
-                if pending_events:
-                    self.stdout.write(
-                        f"Found {len(pending_events)} pending webhook events."
-                    )
+                if events:
+                    self.stdout.write(f"Found {len(events)} due webhook events.")
 
-                for event in pending_events:
-                    try:
-                        process_webhook_event(event)
-
-                        event.processed = True
-                        event.processing_error = ""
-                        event.processed_at = timezone.now()
-
-                        event.save(
-                            update_fields=[
-                                "processed",
-                                "processing_error",
-                                "processed_at",
-                            ]
-                        )
-
-                        self.stdout.write(
-                            self.style.SUCCESS(
-                                f"Successfully processed event #{event.id}"
-                            )
-                        )
-
-                    except Exception as error:
-                        event.processing_error = str(error)
-                        event.save(update_fields=["processing_error"])
-
-                        self.stdout.write(
-                            self.style.ERROR(
-                                f"Failed to process event #{event.id}: {error}"
-                            )
-                        )
+                for event in events:
+                    self.process(event)
 
                 if not watch:
                     break
@@ -92,6 +61,36 @@ class Command(BaseCommand):
                 time.sleep(interval)
 
         except KeyboardInterrupt:
-            self.stdout.write(
-                self.style.WARNING("Webhook processor stopped.")
+            self.stdout.write(self.style.WARNING("Webhook processor stopped."))
+
+    def process(self, event):
+        try:
+            webhook_events.mark_processing(event)
+        except StaleEventState:
+            # Another worker got to it first.
+            return
+
+        log_context = {
+            "event_id": event.pk,
+            "topic": event.topic,
+            "attempt": event.attempts,
+            "correlation_id": str(event.correlation_id),
+        }
+
+        try:
+            process_webhook_event(event)
+        except Exception as error:
+            # Fixed delay for now; V2-13 adds backoff, attempt limits and dead-lettering.
+            retry_at = timezone.now() + timedelta(
+                seconds=settings.SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
             )
+            webhook_events.mark_retry(event, error=error, retry_at=retry_at)
+            logger.warning("Webhook event failed, retry scheduled", extra=log_context)
+            self.stdout.write(
+                self.style.ERROR(f"Failed to process event #{event.pk}, retry at {retry_at}")
+            )
+            return
+
+        webhook_events.mark_succeeded(event)
+        logger.info("Webhook event processed", extra=log_context)
+        self.stdout.write(self.style.SUCCESS(f"Successfully processed event #{event.pk}"))
