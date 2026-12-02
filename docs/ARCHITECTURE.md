@@ -186,6 +186,15 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
 - **Sync**: `update_or_create` keyed by Shopify GID inside one transaction per product;
   a bad variant rolls back that product only. Data older than `Product.shopify_updated_at`
   is skipped.
+- **Inventory webhooks** (V2-07): `inventory_levels/update` updates only the affected variant
+  (`services/inventory_sync.py`); it no longer triggers a full catalog sync. The payload's
+  `available` is the stock at *one location*, but the variant stores the *total*, so the handler
+  asks Shopify for the inventory item's total with one small GraphQL query. Lookup is by
+  `(shop, shopify_inventory_item_id)`. An item unknown locally is matched through the variant
+  Shopify returns, and its item ID is filled in. If it is unknown everywhere, the event succeeds
+  with a warning (`skipped_unknown_variant`). Deleted variants and events older than
+  `ProductVariant.shopify_inventory_updated_at` are skipped without an API call. The variant is
+  locked before the fetch (latest state wins), and stock changes go through `record_stock_change`.
 - **Stock history** (V2-10): `apps.inventory.services.record_stock_change()` is the only code
   that changes `ProductVariant.inventory_quantity`. It locks the variant, sets the quantity and
   writes an `InventoryMovement` (previous, new, delta, source, webhook event) in one

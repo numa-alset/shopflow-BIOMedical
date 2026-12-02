@@ -129,6 +129,10 @@ class ProductVariant(models.Model):
 
     inventory_quantity = models.IntegerField(default=0)
 
+    # updated_at of the last applied inventory_levels/update (V2-07). An older
+    # inventory event is skipped without calling Shopify.
+    shopify_inventory_updated_at = models.DateTimeField(null=True, blank=True)
+
     minimum_stock = models.PositiveIntegerField(
         null=True,
         blank=True,

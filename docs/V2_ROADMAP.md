@@ -21,7 +21,8 @@ recommended order for the rest.
 | V2-24 Shopify API resilience | Testing | PR #9 (merged): retries for 429/5xx/timeouts, GraphQL throttling, typed errors, 401 refresh, locked token refresh |
 | V2-05 Separate product create/update handlers | Testing | PR #10 (merged): validated ProductData, per-topic handlers, stale skip before API call |
 | V2-06 Product deletion and recovery | Testing | PR #11 (merged): soft delete with `is_deleted`/`deleted_at`, handle freed, restore on re-sync, `.alive()` read paths |
-| V2-10 Inventory movement history | In review | `record_stock_change` is the only stock writer; append-only `InventoryMovement` with source + webhook event |
+| V2-10 Inventory movement history | Testing | PR #12 (merged): `record_stock_change` is the only stock writer; append-only `InventoryMovement` with source + webhook event |
+| V2-07 Targeted inventory-level sync | In review | one variant per event, total across locations from Shopify, stale/deleted skipped without API call |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)
@@ -80,7 +81,7 @@ Batches run top to bottom; tasks inside a batch are listed in working order.
 
 ## Known limitations
 
-- `inventory_levels/update` triggers a full catalog sync per event (V2-07).
+- Inventory is stored as one total per variant, not per location (V2-07 reads the total from Shopify).
 - Products deleted in Shopify while a `products/delete` webhook was missed stay alive locally until reconciliation (V2-23).
 - Webhook HMAC uses the single app secret, which assumes one Shopify app for all shops (accepted in ADR 0001).
 - Unknown-shop webhooks return 404, so Shopify retries them; consider 200 + log once shops can be uninstalled.

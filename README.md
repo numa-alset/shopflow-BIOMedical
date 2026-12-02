@@ -204,6 +204,4 @@ docs/         architecture and roadmap
 
 ## Known limitations
 
-See [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md#known-limitations) — notably: product deletion
-webhooks are not handled yet, `inventory_levels/update` triggers a full resync, and failed
-webhook events are retried every cycle without backoff.
+See [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md#known-limitations).
