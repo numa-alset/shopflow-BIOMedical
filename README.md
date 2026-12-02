@@ -110,6 +110,12 @@ A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 | `WEB_CONCURRENCY` / `GUNICORN_TIMEOUT` | `≤4` / `60` | gunicorn workers / request timeout |
 | `GUNICORN_FORWARDED_ALLOW_IPS` | `127.0.0.1` | your reverse proxy's address |
 | `DJANGO_DB_CONN_MAX_AGE` | `60` | seconds to reuse DB connections |
+| `CUSTOMER_DATA_RETENTION_DAYS` | `365` | customer data on orders/payloads removed after this (see `docs/PRIVACY.md`) |
+| `PRIVACY_EXPORT_RETENTION_DAYS` | `30` | data-request exports cleared after this |
+| `SENTRY_DSN` | — (Sentry off) | your project DSN; verify with `python manage.py sentry_test` |
+| `SENTRY_ENVIRONMENT` | `development` / `production` | |
+| `SENTRY_RELEASE` (or `GIT_SHA`) | — | commit SHA, set at build time |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0` (no tracing) | e.g. `0.1` once tracing is wanted (V2-21) |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
 Production settings refuse to start if a required value is missing.

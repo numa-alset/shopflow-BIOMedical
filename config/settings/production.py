@@ -106,3 +106,8 @@ STORAGES = {
 # Reuse database connections across requests (seconds; 0 = close after each request).
 DATABASES["default"]["CONN_MAX_AGE"] = int(os.getenv("DJANGO_DB_CONN_MAX_AGE", "60"))
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
+# Sentry (V2-28): production environment by default, then initialise.
+SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "production").strip()
+
+configure_sentry()

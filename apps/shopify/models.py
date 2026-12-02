@@ -119,3 +119,55 @@ class ShopifyWebhookEvent(models.Model):
 
     def __str__(self):
         return f"{self.topic} - {self.webhook_id} ({self.status})"
+
+
+class ShopifyPrivacyRequest(models.Model):
+    """A GDPR request from Shopify's compliance webhooks (V2-29).
+
+    Kept as an accountability record. It holds no personal data, except
+    ``export`` for data requests, which is cleared after
+    ``PRIVACY_EXPORT_RETENTION_DAYS``.
+    """
+
+    class Kind(models.TextChoices):
+        DATA_REQUEST = "customers/data_request", "Customer data request"
+        CUSTOMERS_REDACT = "customers/redact", "Customer redaction"
+        SHOP_REDACT = "shop/redact", "Shop redaction"
+
+    class Status(models.TextChoices):
+        COMPLETED = "completed", "Completed"
+        REFUSED = "refused", "Refused"
+
+    kind = models.CharField(max_length=40, choices=Kind.choices)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.COMPLETED
+    )
+    # SET_NULL: the record must outlive a shop/redact.
+    shop = models.ForeignKey(
+        "shops.Shop",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="privacy_requests",
+    )
+    shop_domain = models.CharField(max_length=255)
+    shopify_customer_id = models.CharField(max_length=50, blank=True)
+    shopify_request_id = models.CharField(max_length=50, blank=True)
+    orders_affected = models.PositiveIntegerField(default=0)
+    # Data request only: what we store about the customer, for the merchant to send.
+    export = models.JSONField(default=dict, blank=True)
+    note = models.TextField(blank=True)
+    webhook_event = models.ForeignKey(
+        ShopifyWebhookEvent,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="privacy_requests",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.kind} for {self.shop_domain} ({self.status})"
