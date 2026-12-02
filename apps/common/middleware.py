@@ -5,6 +5,8 @@ import re
 import time
 import uuid
 
+import sentry_sdk
+
 from apps.common.log_context import bind_log_context
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,8 @@ class RequestIdMiddleware:
         incoming = request.headers.get("X-Request-ID", "")
         request_id = incoming if _VALID_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
         request.request_id = request_id
+        # Lets a Sentry issue be matched to its log lines (no-op without Sentry).
+        sentry_sdk.set_tag("request_id", request_id)
 
         started = time.monotonic()
         with bind_log_context(request_id=request_id):
