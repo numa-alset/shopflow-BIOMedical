@@ -54,6 +54,8 @@ INSTALLED_APPS = [
 
 # Request handling
 MIDDLEWARE = [
+    # First, so every later middleware and view logs with the request ID.
+    "apps.common.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -163,23 +165,40 @@ SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS = int(
 SHOPIFY_TOKEN_ENCRYPTION_KEY = os.getenv("SHOPIFY_TOKEN_ENCRYPTION_KEY", "").strip()
 
 # Shared console logging for Django and application modules.
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "standard": {
-            "format": "{asctime} {levelname} {name}: {message}",
-            "style": "{",
+# Structured logging (V2-17). DJANGO_LOG_FORMAT: "console" (readable) or "json"
+# (one JSON object per line, for log collectors). Production defaults to json.
+LOG_FORMAT = os.getenv("DJANGO_LOG_FORMAT", "console").strip().lower()
+LOG_LEVEL = os.getenv("DJANGO_LOG_LEVEL", "INFO").strip().upper()
+
+
+def build_logging(log_format, level):
+    formatter = "json" if log_format == "json" else "console"
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "filters": {
+            "context": {"()": "apps.common.logging.ContextFilter"},
         },
-    },
-    "handlers": {
-        "console": {
-            "class": "logging.StreamHandler",
-            "formatter": "standard",
+        "formatters": {
+            "console": {"()": "apps.common.logging.ConsoleFormatter"},
+            "json": {"()": "apps.common.logging.JsonFormatter"},
         },
-    },
-    "root": {
-        "handlers": ["console"],
-        "level": "INFO",
-    },
-}
+        "handlers": {
+            "console": {
+                "class": "logging.StreamHandler",
+                "formatter": formatter,
+                "filters": ["context"],
+            },
+        },
+        "root": {"handlers": ["console"], "level": level},
+        "loggers": {
+            # Drop Django's default handlers (console in DEBUG, mail_admins) so its
+            # messages go through our formatter once, via the root handler.
+            "django": {"handlers": [], "level": level, "propagate": True},
+            # RequestIdMiddleware already logs one line per request.
+            "django.server": {"level": "WARNING"},
+        },
+    }
+
+
+LOGGING = build_logging(LOG_FORMAT, LOG_LEVEL)

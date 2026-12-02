@@ -81,6 +81,25 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
 - In the webhook retry policy, `ShopifyPermanentError` sends the event straight to `dead`;
   `ShopifyRetryableError` and plain `ShopifyAPIError` use the normal backoff.
 
+**Logging** (V2-17, `apps/common/`):
+
+- `DJANGO_LOG_FORMAT=json` (production default) writes one JSON object per line: `timestamp`,
+  `level`, `logger`, `message`, plus context and `extra` fields. `console` (development) writes
+  readable lines with the fields in brackets.
+- `RequestIdMiddleware` (first in `MIDDLEWARE`) uses an incoming `X-Request-ID` only if it is
+  short and harmless, otherwise it generates one. It binds the ID to every log line of the
+  request, returns it in the response, and logs one line per request (method, path without
+  query string, status, `duration_ms`). Django's own `django.request` lines get the request ID too.
+- The webhook worker binds `event_id`, `webhook_id`, `shop_id`, `topic`, `attempt` and
+  `correlation_id` while an event runs, so handler and service logs carry them. It ends with
+  `outcome` (`succeeded` / `retry` / `dead`), `duration_ms` and `error_type`. The receiver logs
+  the same `correlation_id`, which links receipt and processing.
+- **Redaction**: `apps.common.redaction.redact` removes Shopify tokens, bearer tokens,
+  `access_token` / `client_secret` / `password` / `token` values, the access-token header, and
+  **customer email addresses**. Formatters apply it to the final text, including tracebacks
+  and extra fields. Stored `last_error` uses the same function.
+- Context lives in `contextvars` (`bind_log_context`). Ruff rule `T20` forbids `print()`.
+
 **Webhooks: receive fast, process later.**
 
 ```text

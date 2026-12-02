@@ -86,3 +86,7 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+
+# One JSON object per log line in production (V2-17); override with DJANGO_LOG_FORMAT.
+LOG_FORMAT = os.getenv("DJANGO_LOG_FORMAT", "json").strip().lower()
+LOGGING = build_logging(LOG_FORMAT, LOG_LEVEL)

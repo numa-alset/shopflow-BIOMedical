@@ -1,11 +1,14 @@
-# python manage.py register_shopify_webhooks
+import logging
 
+# python manage.py register_shopify_webhooks
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 from apps.shopify.client import ShopifyAPIError, ShopifyClient, raise_for_user_errors
 from apps.shopify.constants import SHOPIFY_WEBHOOK_REGISTRATION_TOPICS
 from apps.shops.models import Shop
+
+logger = logging.getLogger(__name__)
 
 
 class ShopifyWebhookRegistrationService:
@@ -136,13 +139,13 @@ class ShopifyWebhookRegistrationService:
 
             if (topic, self.webhook_url) in existing_subscriptions:
 
-                print(f"{topic}: Already registered - Skipped")
+                logger.info("Webhook %s already registered, skipped", topic)
                 continue
 
             subscription = self.register_webhook(topic)
 
             results.append(subscription)
 
-            print(f"{topic}: Registered successfully")
+            logger.info("Webhook %s registered", topic)
 
         return results

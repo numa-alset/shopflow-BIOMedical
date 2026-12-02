@@ -22,7 +22,8 @@ recommended order for the rest.
 | V2-05 Separate product create/update handlers | Testing | PR #10 (merged): validated ProductData, per-topic handlers, stale skip before API call |
 | V2-06 Product deletion and recovery | Testing | PR #11 (merged): soft delete with `is_deleted`/`deleted_at`, handle freed, restore on re-sync, `.alive()` read paths |
 | V2-10 Inventory movement history | Testing | PR #12 (merged): `record_stock_change` is the only stock writer; append-only `InventoryMovement` with source + webhook event |
-| V2-07 Targeted inventory-level sync | In review | one variant per event, total across locations from Shopify, stale/deleted skipped without API call |
+| V2-07 Targeted inventory-level sync | Testing | PR #13 (merged): one variant per event, total across locations from Shopify, stale/deleted skipped without API call |
+| V2-17 Structured logging | In review | JSON/console formatters, request IDs, worker event context, redaction incl. customer emails |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

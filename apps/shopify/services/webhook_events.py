@@ -17,7 +17,6 @@ transaction, so two workers never get the same event. An event left in
 (``SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS``) has run out.
 """
 
-import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -25,6 +24,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from apps.common.redaction import redact
 from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus
 from apps.shopify.services import retry_policy
 
@@ -49,20 +49,9 @@ class StaleEventState(Exception):
     """The event's status changed in the database since it was loaded."""
 
 
-# Credentials that can end up in exception text (request headers, URLs, API echoes).
-_SECRET_PATTERNS = (
-    re.compile(r"\bshp(?:at|ca|ss|pa|ua)_[A-Za-z0-9]+"),  # Shopify access tokens / secrets
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"),
-    re.compile(r"(?i)(access_token|client_secret|password)(['\"]?\s*[:=]\s*['\"]?)[^\s'\",&]+"),
-)
-
-
 def _safe_error(error):
-    """Error text fit for storage: secrets removed, length capped."""
-    text = str(error)
-    text = _SECRET_PATTERNS[0].sub("[redacted]", text)
-    text = _SECRET_PATTERNS[1].sub("Bearer [redacted]", text)
-    text = _SECRET_PATTERNS[2].sub(r"\1\2[redacted]", text)
+    """Error text fit for storage: secrets and customer emails removed, length capped."""
+    text = redact(error)
     if len(text) <= MAX_ERROR_LENGTH:
         return text
     return text[: MAX_ERROR_LENGTH - 15] + "… [truncated]"
