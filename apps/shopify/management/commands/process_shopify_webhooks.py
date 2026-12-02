@@ -5,6 +5,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.common.log_context import bind_log_context
 from apps.shopify.models import WebhookEventStatus
 from apps.shopify.services import retry_policy, webhook_events
 from apps.shopify.webhooks.handlers import process_webhook_event
@@ -63,42 +64,67 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("Webhook processor stopped."))
 
     def process(self, event):
-        """Run one claimed event. Its writes and `succeeded` commit together."""
-        log_context = {
+        """Run one claimed event. Its writes and `succeeded` commit together.
+
+        Every log line written while it runs (handlers and services included)
+        carries the event context (V2-17).
+        """
+        context = {
             "event_id": event.pk,
+            "webhook_id": event.webhook_id,
+            "shop_id": event.shop_id,
             "topic": event.topic,
             "attempt": event.attempts,
             "correlation_id": str(event.correlation_id),
         }
+        started = time.monotonic()
 
-        try:
-            with transaction.atomic():
-                process_webhook_event(event)
-                webhook_events.mark_succeeded(event)
-        except Exception as error:
-            # Everything the handler wrote was rolled back; the event is still processing.
-            event.status = WebhookEventStatus.PROCESSING
-            self.record_failure(event, error, log_context)
-            return
+        with bind_log_context(**context):
+            try:
+                with transaction.atomic():
+                    process_webhook_event(event)
+                    webhook_events.mark_succeeded(event)
+            except Exception as error:
+                # Everything the handler wrote was rolled back; the event is still processing.
+                event.status = WebhookEventStatus.PROCESSING
+                self.record_failure(event, error, started)
+                return
 
-        logger.info("Webhook event processed", extra=log_context)
+            logger.info(
+                "Webhook event processed",
+                extra={"outcome": "succeeded", "duration_ms": _elapsed_ms(started)},
+            )
         self.stdout.write(self.style.SUCCESS(f"Successfully processed event #{event.pk}"))
 
-    def record_failure(self, event, error, log_context):
+    def record_failure(self, event, error, started):
+        timing = {"duration_ms": _elapsed_ms(started), "error_type": type(error).__name__}
         if not retry_policy.is_retryable(error):
             webhook_events.mark_dead(event, error=error)
-            logger.error("Webhook event failed permanently, moved to dead", extra=log_context)
+            logger.error(
+                "Webhook event failed permanently, moved to dead",
+                extra={"outcome": "dead", **timing},
+            )
             self.stdout.write(self.style.ERROR(f"Event #{event.pk} is dead (not retryable)"))
         elif retry_policy.attempts_exhausted(event.attempts):
             webhook_events.mark_dead(event, error=error)
-            logger.error("Webhook event out of attempts, moved to dead", extra=log_context)
+            logger.error(
+                "Webhook event out of attempts, moved to dead",
+                extra={"outcome": "dead", **timing},
+            )
             self.stdout.write(
                 self.style.ERROR(f"Event #{event.pk} is dead after {event.attempts} attempts")
             )
         else:
             retry_at = retry_policy.next_attempt_at(event.attempts)
             webhook_events.mark_retry(event, error=error, retry_at=retry_at)
-            logger.warning("Webhook event failed, retry scheduled", extra=log_context)
+            logger.warning(
+                "Webhook event failed, retry scheduled",
+                extra={"outcome": "retry", "retry_at": retry_at.isoformat(), **timing},
+            )
             self.stdout.write(
                 self.style.WARNING(f"Event #{event.pk} failed, retry at {retry_at:%H:%M:%S}")
             )
+
+
+def _elapsed_ms(started):
+    return round((time.monotonic() - started) * 1000, 1)

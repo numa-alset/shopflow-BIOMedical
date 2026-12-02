@@ -105,6 +105,8 @@ A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 | `DJANGO_THROTTLE_LOGIN` / `_TOKEN_REFRESH` | `10/min` / `30/min` | per client IP |
 | `DJANGO_THROTTLE_ANON` / `_USER` | `100/hour` / `1000/hour` | |
 | `DJANGO_SECURE_HSTS_PRELOAD` | — | `false` (opt-in) |
+| `DJANGO_LOG_FORMAT` | `console` (dev), `json` (prod) | `json` for log collectors |
+| `DJANGO_LOG_LEVEL` | `INFO` | |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
 Production settings refuse to start if a required value is missing.

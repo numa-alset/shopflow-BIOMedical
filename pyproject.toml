@@ -4,7 +4,8 @@ line-length = 100
 extend-exclude = ["*/migrations/*", "frontend"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
+# T20: no print(); use logging (V2-17).
+select = ["E", "F", "W", "I", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
 # Settings modules layer on top of base via star import.

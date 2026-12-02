@@ -107,11 +107,17 @@ def shopify_webhook_receiver(request):
         },
     )
 
-    if not created:
-        logger.info(
-            "Duplicate Shopify webhook ignored: %s",
-            webhook_id,
-        )
+    log_fields = {
+        "event_id": event.pk,
+        "shop_id": shop.pk,
+        "topic": topic,
+        "webhook_id": webhook_id,
+        "correlation_id": str(event.correlation_id),
+    }
+    if created:
+        logger.info("Shopify webhook stored", extra=log_fields)
+    else:
+        logger.info("Duplicate Shopify webhook ignored", extra=log_fields)
 
     return JsonResponse(
         {
