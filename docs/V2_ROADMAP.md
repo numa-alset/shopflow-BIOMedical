@@ -80,8 +80,7 @@ Batches run top to bottom; tasks inside a batch are listed in working order.
 ## Known limitations
 
 - `inventory_levels/update` triggers a full catalog sync per event (V2-07).
-- No backoff/dead-letter for failed events; multiple workers could process the same event (V2-11–13).
-- Variants deleted in Shopify are not removed locally until V2-06/V2-23.
-- Webhook HMAC uses the single app secret, which assumes one Shopify app for all shops.
+- Products deleted in Shopify while a `products/delete` webhook was missed stay alive locally until reconciliation (V2-23).
+- Webhook HMAC uses the single app secret, which assumes one Shopify app for all shops (accepted in ADR 0001).
 - Unknown-shop webhooks return 404, so Shopify retries them; consider 200 + log once shops can be uninstalled.
 - JWTs are in `sessionStorage`; for a public deployment prefer httpOnly cookies.
