@@ -23,7 +23,10 @@ recommended order for the rest.
 | V2-06 Product deletion and recovery | Testing | PR #11 (merged): soft delete with `is_deleted`/`deleted_at`, handle freed, restore on re-sync, `.alive()` read paths |
 | V2-10 Inventory movement history | Testing | PR #12 (merged): `record_stock_change` is the only stock writer; append-only `InventoryMovement` with source + webhook event |
 | V2-07 Targeted inventory-level sync | Testing | PR #13 (merged): one variant per event, total across locations from Shopify, stale/deleted skipped without API call |
-| V2-17 Structured logging | In review | JSON/console formatters, request IDs, worker event context, redaction incl. customer emails |
+| V2-17 Structured logging | Testing | PR #14 (merged): JSON/console formatters, request IDs, worker event context, redaction incl. customer emails |
+| V2-28 Sentry error tracking | In review | off without DSN, privacy-first data collection, redacted events, dead events reported with tags, `sentry_test` |
+| V2-29 Customer data privacy and compliance webhooks | In review | `docs/PRIVACY.md`, retention command, data request export, customer and shop redaction |
+| V2-27 Docker, gunicorn, health checks | In review | multi-stage non-root image, compose with release step, `/healthz` `/readyz`, WhiteNoise, CI image smoke test |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

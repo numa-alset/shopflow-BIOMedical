@@ -101,3 +101,34 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install pip-audit
       - run: pip-audit -r requirements.txt
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --build-arg GIT_SHA=${{ github.sha }} -t shopflow-backend:ci .
+      - name: Dummy production environment (never used to connect anywhere)
+        run: |
+          cat > ci.env <<'ENV'
+          DJANGO_SECRET_KEY=ci-only-production-check-key-that-is-long-enough-for-django-checks-0123456789
+          SHOPIFY_TOKEN_ENCRYPTION_KEY=ci-only
+          DJANGO_ALLOWED_HOSTS=api.example.com
+          POSTGRES_DB=unused
+          POSTGRES_USER=unused
+          POSTGRES_PASSWORD=unused
+          POSTGRES_HOST=unused
+          ENV
+      - name: Production checks inside the image
+        run: docker run --rm --env-file ci.env shopflow-backend:ci python manage.py check --deploy --fail-level WARNING
+      - name: Smoke test (gunicorn, /healthz, non-root, release)
+        run: |
+          docker run -d --name web -p 8000:8000 --env-file ci.env shopflow-backend:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/healthz
+          test "$(docker exec web id -u)" != "0"
+          test "$(docker exec web printenv GIT_SHA)" = "${{ github.sha }}"
+      - name: Container logs
+        if: always()
+        run: docker logs web || true

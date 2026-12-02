@@ -2,6 +2,7 @@
 import logging
 import time
 
+import sentry_sdk
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
@@ -79,7 +80,10 @@ class Command(BaseCommand):
         }
         started = time.monotonic()
 
-        with bind_log_context(**context):
+        with bind_log_context(**context), sentry_sdk.new_scope() as scope:
+            for key in ("event_id", "shop_id", "topic", "attempt"):
+                scope.set_tag(key, context[key])
+            scope.set_tag("correlation_id", context["correlation_id"])
             try:
                 with transaction.atomic():
                     process_webhook_event(event)
@@ -100,6 +104,7 @@ class Command(BaseCommand):
         timing = {"duration_ms": _elapsed_ms(started), "error_type": type(error).__name__}
         if not retry_policy.is_retryable(error):
             webhook_events.mark_dead(event, error=error)
+            sentry_sdk.capture_exception(error)
             logger.error(
                 "Webhook event failed permanently, moved to dead",
                 extra={"outcome": "dead", **timing},
@@ -107,6 +112,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR(f"Event #{event.pk} is dead (not retryable)"))
         elif retry_policy.attempts_exhausted(event.attempts):
             webhook_events.mark_dead(event, error=error)
+            sentry_sdk.capture_exception(error)
             logger.error(
                 "Webhook event out of attempts, moved to dead",
                 extra={"outcome": "dead", **timing},

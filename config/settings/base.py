@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework_simplejwt",
+    "apps.common",
     "apps.accounts",
     "apps.products",
     "apps.orders",
@@ -54,9 +55,13 @@ INSTALLED_APPS = [
 
 # Request handling
 MIDDLEWARE = [
-    # First, so every later middleware and view logs with the request ID.
+    # /healthz and /readyz: answered before host checks and the HTTPS redirect (V2-27).
+    "apps.common.health.HealthCheckMiddleware",
+    # So every later middleware and view logs with the request ID.
     "apps.common.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Serves collected static files (admin) from the app server (V2-27).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -202,3 +207,29 @@ def build_logging(log_format, level):
 
 
 LOGGING = build_logging(LOG_FORMAT, LOG_LEVEL)
+
+
+# Customer data retention (V2-29). Orders keep their business data, but customer data on
+# orders and in stored order webhook payloads is removed after this many days.
+CUSTOMER_DATA_RETENTION_DAYS = int(os.getenv("CUSTOMER_DATA_RETENTION_DAYS", "365"))
+# Data request exports (personal data for the merchant to send on) are cleared after this.
+PRIVACY_EXPORT_RETENTION_DAYS = int(os.getenv("PRIVACY_EXPORT_RETENTION_DAYS", "30"))
+
+
+# Error tracking (V2-28). Off unless SENTRY_DSN is set.
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "development").strip()
+# Set SENTRY_RELEASE (or GIT_SHA, e.g. from the Docker build) to tie errors to a deploy.
+SENTRY_RELEASE = (os.getenv("SENTRY_RELEASE") or os.getenv("GIT_SHA") or "").strip()
+SENTRY_TRACES_SAMPLE_RATE = float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0") or 0)
+
+
+def configure_sentry():
+    from apps.common.sentry import init_sentry
+
+    init_sentry(
+        dsn=SENTRY_DSN,
+        environment=SENTRY_ENVIRONMENT,
+        release=SENTRY_RELEASE,
+        traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
+    )

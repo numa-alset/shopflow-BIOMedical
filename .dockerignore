@@ -1,0 +1,15 @@
+# Only the backend goes into the image (frontend is paused, V2-36).
+.git
+.github
+.ruff_cache
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+db.sqlite3
+media
+staticfiles
+frontend
+docs
+*.md

@@ -17,6 +17,8 @@ class Order(models.Model):
     )
 
     customer_email = models.EmailField(blank=True)
+    # Set when customer data was removed (customers/redact or retention, V2-29).
+    customer_anonymized_at = models.DateTimeField(null=True, blank=True)
 
     currency = models.CharField(
         max_length=3,
