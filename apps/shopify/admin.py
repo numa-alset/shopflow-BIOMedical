@@ -1,6 +1,6 @@
 from django.contrib import admin, messages
 
-from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus
+from apps.shopify.models import ShopifyPrivacyRequest, ShopifyWebhookEvent, WebhookEventStatus
 from apps.shopify.services import webhook_events
 from apps.shopify.services.webhook_events import StaleEventState
 
@@ -72,3 +72,26 @@ class ShopifyWebhookEventAdmin(admin.ModelAdmin):
             self.message_user(
                 request, f"Skipped {skipped} event(s) that were not dead.", messages.WARNING
             )
+
+
+@admin.register(ShopifyPrivacyRequest)
+class ShopifyPrivacyRequestAdmin(admin.ModelAdmin):
+    """GDPR requests from Shopify (V2-29). Read-only accountability record.
+
+    For a data request, copy ``export`` to the merchant; it is cleared after
+    PRIVACY_EXPORT_RETENTION_DAYS.
+    """
+
+    list_display = ("created_at", "kind", "status", "shop_domain", "orders_affected")
+    list_filter = ("kind", "status")
+    search_fields = ("shop_domain", "shopify_customer_id", "shopify_request_id")
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

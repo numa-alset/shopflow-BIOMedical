@@ -21,6 +21,7 @@ from apps.shops.permissions import ShopWritePermission
 from apps.shops.services import check_shop_connection, disconnect_shop
 
 from .client import ShopifyAPIError
+from .constants import COMPLIANCE_TOPICS
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +95,11 @@ def shopify_webhook_receiver(request):
     except ValidationError:
         return JsonResponse({"error": "Invalid shop domain"}, status=400)
 
-    shop = get_object_or_404(Shop, domain=normalized_domain, is_active=True)
+    # GDPR compliance topics arrive after uninstall, when the shop is inactive (V2-29).
+    shops = Shop.objects.filter(domain=normalized_domain)
+    if topic not in COMPLIANCE_TOPICS:
+        shops = shops.filter(is_active=True)
+    shop = get_object_or_404(shops)
 
     event, created = ShopifyWebhookEvent.objects.get_or_create(
         webhook_id=webhook_id,

@@ -5,14 +5,22 @@ from django.db import transaction
 from apps.inventory.models import InventoryMovement
 from apps.products.models import Product
 from apps.shopify.constants import (
+    CUSTOMERS_DATA_REQUEST_TOPIC,
+    CUSTOMERS_REDACT_TOPIC,
     INVENTORY_LEVELS_UPDATE_TOPIC,
     ORDERS_CREATE_TOPIC,
     PRODUCT_CREATE_TOPIC,
     PRODUCT_DELETE_TOPIC,
     PRODUCT_UPDATE_TOPIC,
+    SHOP_REDACT_TOPIC,
 )
 from apps.shopify.services.inventory_sync import sync_inventory_level
 from apps.shopify.services.order_sync import OrderSyncService
+from apps.shopify.services.privacy import (
+    handle_customers_data_request,
+    handle_customers_redact,
+    handle_shop_redact,
+)
 from apps.shopify.services.product_deletion import soft_delete_product
 from apps.shopify.services.product_payloads import (
     product_from_graphql,
@@ -49,7 +57,20 @@ def process_webhook_event(event):
     )
 
     try:
-        if event.shop_id is None or not event.shop.is_active:
+        if event.shop_id is None:
+            raise NonRetryableWebhookError("Webhook event is not associated with a shop.")
+
+        # GDPR topics must work after uninstall (V2-29); everything else needs an active shop.
+        if event.topic == CUSTOMERS_DATA_REQUEST_TOPIC:
+            return handle_customers_data_request(event)
+
+        elif event.topic == CUSTOMERS_REDACT_TOPIC:
+            return handle_customers_redact(event)
+
+        elif event.topic == SHOP_REDACT_TOPIC:
+            return handle_shop_redact(event)
+
+        if not event.shop.is_active:
             raise NonRetryableWebhookError(
                 "Webhook event is not associated with an active shop."
             )
