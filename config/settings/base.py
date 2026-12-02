@@ -140,8 +140,11 @@ SHOPIFY_CLIENT_ID = os.getenv("SHOPIFY_CLIENT_ID", "")
 SHOPIFY_CLIENT_SECRET = os.getenv("SHOPIFY_CLIENT_SECRET", "")
 SHOPIFY_API_VERSION = os.getenv("SHOPIFY_API_VERSION", "2026-10")
 SHOPIFY_WEBHOOK_BASE_URL = os.getenv("SHOPIFY_WEBHOOK_BASE_URL", "")
-# Delay before a failed webhook event is tried again (V2-13 replaces this with backoff).
-SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS = int(os.getenv("SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS", "60"))
+# Webhook retry policy (V2-13): exponential backoff with jitter, then dead.
+# Delay after attempt n is base × 2^(n-1) seconds (capped), randomised between half and full.
+SHOPIFY_WEBHOOK_MAX_ATTEMPTS = int(os.getenv("SHOPIFY_WEBHOOK_MAX_ATTEMPTS", "5"))
+SHOPIFY_WEBHOOK_RETRY_BASE_SECONDS = int(os.getenv("SHOPIFY_WEBHOOK_RETRY_BASE_SECONDS", "30"))
+SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS = int(os.getenv("SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS", "3600"))
 # An event still "processing" after this long is treated as abandoned (worker crashed)
 # and claimed again. Keep it well above the slowest handler.
 SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS = int(

@@ -72,7 +72,7 @@ Shopify ──POST──> /api/shopify/webhooks/
 process_shopify_webhooks (worker)
                    claim due events (FOR UPDATE SKIP LOCKED → processing)
                    → per event, one transaction: topic handler + mark succeeded
-                   → on failure: roll back handler writes, retry after SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
+                   → on failure: roll back handler writes, then retry with backoff or dead
 ```
 
 **Webhook event lifecycle** (V2-11). `ShopifyWebhookEvent.status`:
@@ -110,8 +110,26 @@ pending ──> processing ──> succeeded
   handler also locks the local product row *before* fetching from Shopify, so a concurrent
   event waits and then fetches the newer state. This covers inventory-only changes that
   don't bump `updatedAt`.
-- Not yet: backoff, attempt limits and dead-lettering (V2-13); targeted inventory sync
-  using the inventory level's own timestamp (V2-07).
+
+**Retries and dead letters** (V2-13), in `services/retry_policy.py`:
+
+- A retryable failure waits `base × 2^(attempt-1)` seconds, randomised between half and the
+  full value and capped. With the defaults (`SHOPIFY_WEBHOOK_RETRY_BASE_SECONDS=30`,
+  `SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS=3600`) that is about 30s, 1m, 2m and 4m.
+- After `SHOPIFY_WEBHOOK_MAX_ATTEMPTS` (default 5) the event goes to `dead`.
+- Not retryable, so straight to `dead`: `NonRetryableWebhookError` (unsupported topic,
+  inactive shop), `NotImplementedError`, Django `ValidationError` (invalid payload). The
+  error's cause chain is checked too.
+- An event abandoned in `processing` that has used all its attempts goes to `dead` instead
+  of being reclaimed, so an event that crashes the worker every time can't loop forever.
+- `last_error` is stored with Shopify tokens, bearer tokens and `access_token` /
+  `client_secret` / `password` values replaced by `[redacted]`.
+- **Replay:** `python manage.py replay_webhook_events --id 42` or
+  `--all-dead [--topic …] [--shop-domain …] [--dry-run]`, or the admin action
+  "Replay selected dead events". The action needs the
+  `shopify.replay_shopifywebhookevent` permission. A replayed event starts again as
+  `pending` with a fresh attempt budget.
+- Not yet: alerting on `dead` (V2-18), and a replay API with shop roles (V2-19).
 
 Storing first means a slow Shopify API or a bug in a handler never makes the webhook
 endpoint slow or failing, and Shopify's retries can't create duplicates.
@@ -138,7 +156,8 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
 | Missing/invalid config | `ImproperlyConfigured` → 503 from the API, command fails fast |
 | Network / HTTP / invalid JSON / GraphQL errors | `ShopifyAPIError` → 502, shop marked `error` with `last_error` |
 | Bad webhook signature | 401, nothing stored |
-| Handler failure | event → `retry` with `last_error`, due again after `SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS` (default 60) |
+| Handler failure (retryable) | event → `retry` with backoff; `dead` after `SHOPIFY_WEBHOOK_MAX_ATTEMPTS` (5) |
+| Handler failure (not retryable) | event → `dead` at once (unsupported topic, invalid payload, inactive shop, not implemented) |
 | Invalid payload values | `ValidationError` before anything is written |
 
 Generic messages are returned to API clients; details go to logs.

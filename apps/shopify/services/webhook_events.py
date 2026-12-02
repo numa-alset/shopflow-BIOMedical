@@ -17,6 +17,7 @@ transaction, so two workers never get the same event. An event left in
 (``SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS``) has run out.
 """
 
+import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -25,6 +26,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus
+from apps.shopify.services import retry_policy
 
 S = WebhookEventStatus
 
@@ -47,8 +49,20 @@ class StaleEventState(Exception):
     """The event's status changed in the database since it was loaded."""
 
 
-def _clip(error):
+# Credentials that can end up in exception text (request headers, URLs, API echoes).
+_SECRET_PATTERNS = (
+    re.compile(r"\bshp(?:at|ca|ss|pa|ua)_[A-Za-z0-9]+"),  # Shopify access tokens / secrets
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"(?i)(access_token|client_secret|password)(['\"]?\s*[:=]\s*['\"]?)[^\s'\",&]+"),
+)
+
+
+def _safe_error(error):
+    """Error text fit for storage: secrets removed, length capped."""
     text = str(error)
+    text = _SECRET_PATTERNS[0].sub("[redacted]", text)
+    text = _SECRET_PATTERNS[1].sub("Bearer [redacted]", text)
+    text = _SECRET_PATTERNS[2].sub(r"\1\2[redacted]", text)
     if len(text) <= MAX_ERROR_LENGTH:
         return text
     return text[: MAX_ERROR_LENGTH - 15] + "… [truncated]"
@@ -100,12 +114,12 @@ def mark_succeeded(event):
 
 def mark_retry(event, *, error, retry_at):
     """processing → retry, due again at ``retry_at``."""
-    return _transition(event, S.RETRY, last_error=_clip(error), next_attempt_at=retry_at)
+    return _transition(event, S.RETRY, last_error=_safe_error(error), next_attempt_at=retry_at)
 
 
 def mark_dead(event, *, error):
     """processing → dead. Never retried automatically."""
-    return _transition(event, S.DEAD, last_error=_clip(error), next_attempt_at=None)
+    return _transition(event, S.DEAD, last_error=_safe_error(error), next_attempt_at=None)
 
 
 def requeue(event):
@@ -167,10 +181,23 @@ def claim_due_events(*, limit=10, now=None):
     """
     now = now or timezone.now()
     with transaction.atomic():
-        events = list(lockable_due_events(now)[:limit])
-        for event in events:
+        events = []
+        for event in lockable_due_events(now)[:limit]:
             if event.status == S.PROCESSING:
+                if retry_policy.attempts_exhausted(event.attempts):
+                    # Crashed or timed out on its last attempt: stop here, or a
+                    # worker that dies on this event would loop forever.
+                    mark_dead(
+                        event,
+                        error=(
+                            f"Abandoned in processing after {event.attempts} attempts "
+                            "(worker crashed or exceeded the processing timeout). "
+                            f"Last error: {event.last_error or 'none'}"
+                        ),
+                    )
+                    continue
                 _reclaim(event, now)
             else:
                 mark_processing(event)
+            events.append(event)
     return events

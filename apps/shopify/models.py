@@ -97,6 +97,9 @@ class ShopifyWebhookEvent(models.Model):
 
     class Meta:
         ordering = ["-received_at"]
+        permissions = [
+            ("replay_shopifywebhookevent", "Can replay dead webhook events"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["shop", "webhook_id"],
