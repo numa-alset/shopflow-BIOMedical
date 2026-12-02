@@ -1,15 +1,12 @@
 # python manage.py process_shopify_webhooks --watch
 import logging
 import time
-from datetime import timedelta
 
-from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.utils import timezone
 
 from apps.shopify.models import WebhookEventStatus
-from apps.shopify.services import webhook_events
+from apps.shopify.services import retry_policy, webhook_events
 from apps.shopify.webhooks.handlers import process_webhook_event
 
 logger = logging.getLogger(__name__)
@@ -81,16 +78,27 @@ class Command(BaseCommand):
         except Exception as error:
             # Everything the handler wrote was rolled back; the event is still processing.
             event.status = WebhookEventStatus.PROCESSING
-            # Fixed delay for now; V2-13 adds backoff, attempt limits and dead-lettering.
-            retry_at = timezone.now() + timedelta(
-                seconds=settings.SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
-            )
-            webhook_events.mark_retry(event, error=error, retry_at=retry_at)
-            logger.warning("Webhook event failed, retry scheduled", extra=log_context)
-            self.stdout.write(
-                self.style.ERROR(f"Failed to process event #{event.pk}, retry at {retry_at}")
-            )
+            self.record_failure(event, error, log_context)
             return
 
         logger.info("Webhook event processed", extra=log_context)
         self.stdout.write(self.style.SUCCESS(f"Successfully processed event #{event.pk}"))
+
+    def record_failure(self, event, error, log_context):
+        if not retry_policy.is_retryable(error):
+            webhook_events.mark_dead(event, error=error)
+            logger.error("Webhook event failed permanently, moved to dead", extra=log_context)
+            self.stdout.write(self.style.ERROR(f"Event #{event.pk} is dead (not retryable)"))
+        elif retry_policy.attempts_exhausted(event.attempts):
+            webhook_events.mark_dead(event, error=error)
+            logger.error("Webhook event out of attempts, moved to dead", extra=log_context)
+            self.stdout.write(
+                self.style.ERROR(f"Event #{event.pk} is dead after {event.attempts} attempts")
+            )
+        else:
+            retry_at = retry_policy.next_attempt_at(event.attempts)
+            webhook_events.mark_retry(event, error=error, retry_at=retry_at)
+            logger.warning("Webhook event failed, retry scheduled", extra=log_context)
+            self.stdout.write(
+                self.style.WARNING(f"Event #{event.pk} failed, retry at {retry_at:%H:%M:%S}")
+            )

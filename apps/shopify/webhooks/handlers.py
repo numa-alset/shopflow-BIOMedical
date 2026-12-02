@@ -17,12 +17,19 @@ from apps.shopify.services.product_sync import (
     sync_product,
     sync_products,
 )
+from apps.shopify.services.retry_policy import is_retryable
+from apps.shopify.webhooks.errors import (
+    NonRetryableWebhookError,
+    ShopifyWebhookProcessingError,
+)
 
 logger = logging.getLogger(__name__)
 
-
-class ShopifyWebhookProcessingError(Exception):
-    """Raised when a Shopify webhook cannot be processed."""
+__all__ = [
+    "NonRetryableWebhookError",
+    "ShopifyWebhookProcessingError",
+    "process_webhook_event",
+]
 
 
 def get_shopify_product_gid(payload):
@@ -61,7 +68,7 @@ def process_webhook_event(event):
 
     try:
         if event.shop_id is None or not event.shop.is_active:
-            raise ShopifyWebhookProcessingError(
+            raise NonRetryableWebhookError(
                 "Webhook event is not associated with an active shop."
             )
 
@@ -78,7 +85,7 @@ def process_webhook_event(event):
             return handle_order_create(event)
 
         else:
-            raise ShopifyWebhookProcessingError(
+            raise NonRetryableWebhookError(
                 f"Unsupported Shopify webhook topic: {event.topic}"
             )
 
@@ -88,9 +95,12 @@ def process_webhook_event(event):
             event.id,
         )
 
-        raise ShopifyWebhookProcessingError(
-            f"Event {event.id} failed: {error}"
-        ) from error
+        error_class = (
+            ShopifyWebhookProcessingError
+            if is_retryable(error)
+            else NonRetryableWebhookError
+        )
+        raise error_class(f"Event {event.id} failed: {error}") from error
 
 
 def handle_order_create(event):
