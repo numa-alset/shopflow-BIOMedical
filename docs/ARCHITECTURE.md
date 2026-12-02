@@ -70,8 +70,9 @@ Shopify ──POST──> /api/shopify/webhooks/
                    4. get_or_create(shop, webhook_id) ───────────────────── 200 {duplicate: true|false}
 
 process_shopify_webhooks (worker)
-                   picks due events oldest first → mark processing → topic handler
-                   → succeeded, or retry after SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
+                   claim due events (FOR UPDATE SKIP LOCKED → processing)
+                   → per event, one transaction: topic handler + mark succeeded
+                   → on failure: roll back handler writes, retry after SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
 ```
 
 **Webhook event lifecycle** (V2-11). `ShopifyWebhookEvent.status`:
@@ -93,8 +94,24 @@ pending ──> processing ──> succeeded
   from `X-Shopify-Triggered-At`.
 - An index on `(status, next_attempt_at)` serves the worker's "what is due?" query.
 - Events are visible (read-only) in the Django admin, filterable by status, topic and shop.
-- Not yet: backoff, attempt limits, dead-lettering (V2-13), and safe claiming
-  across workers (V2-12).
+
+**Concurrency and idempotency** (V2-12):
+
+- **Claiming.** `claim_due_events()` locks due rows with `SELECT … FOR UPDATE SKIP LOCKED`
+  and moves them to `processing` in one transaction, so parallel workers always get
+  different events. An event still `processing` after `SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS`
+  (default 600) is treated as abandoned by a crashed worker and claimed again; that attempt counts.
+- **Transaction per event.** The handler's writes and `mark_succeeded` commit together.
+  If the handler fails, its partial writes roll back before the event goes to `retry`.
+- **Replays are harmless.** Orders: `get_or_create` on `(shop, shopify_order_id)`, and items
+  are only written for a new order. Products: `update_or_create` on Shopify IDs.
+- **Out of order.** `Product.shopify_updated_at` stores Shopify's `updatedAt`. Older product
+  data is skipped (`skipped_stale`); equal or missing timestamps are applied. The product
+  handler also locks the local product row *before* fetching from Shopify, so a concurrent
+  event waits and then fetches the newer state. This covers inventory-only changes that
+  don't bump `updatedAt`.
+- Not yet: backoff, attempt limits and dead-lettering (V2-13); targeted inventory sync
+  using the inventory level's own timestamp (V2-07).
 
 Storing first means a slow Shopify API or a bug in a handler never makes the webhook
 endpoint slow or failing, and Shopify's retries can't create duplicates.
@@ -106,7 +123,8 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
   A replayed order returns the existing row and creates no items.
 - **Duplicate webhooks**: unique `(shop, webhook_id)`.
 - **Sync**: `update_or_create` keyed by Shopify GID inside one transaction per product;
-  a bad variant rolls back that product only.
+  a bad variant rolls back that product only. Data older than `Product.shopify_updated_at`
+  is skipped.
 - **Order lines** keep `sku_snapshot`, `product_title_snapshot`, and `unit_price` so history
   stays correct if the product is renamed or deleted. The variant FK is `SET_NULL`.
 - **Minimum stock** updates use `select_for_update`.

@@ -24,6 +24,10 @@ class Product(models.Model):
 
     updated_at = models.DateTimeField(auto_now=True)
 
+    # Shopify's product updatedAt from the last applied sync. An older copy of the
+    # product (out-of-order delivery or a slow concurrent sync) is never applied.
+    shopify_updated_at = models.DateTimeField(null=True, blank=True)
+
     shop = models.ForeignKey(
         "shops.Shop",
         on_delete=models.CASCADE,

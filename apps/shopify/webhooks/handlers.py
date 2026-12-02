@@ -1,5 +1,8 @@
 import logging
 
+from django.db import transaction
+
+from apps.products.models import Product
 from apps.shopify.constants import (
     INVENTORY_LEVELS_UPDATE_TOPIC,
     ORDERS_CREATE_TOPIC,
@@ -122,21 +125,32 @@ def handle_product_change(event):
 
     product_gid = get_shopify_product_gid(event.payload)
 
-    logger.info(
-        "Retrieving latest Shopify product: %s",
-        product_gid,
-    )
-
-    # Retrieve the latest product, including its variants.
-    shopify_product = get_shopify_product(product_gid, shop=event.shop)
-
-    if not shopify_product:
-        raise ShopifyWebhookProcessingError(
-            f"Shopify product {product_gid} was not found."
+    with transaction.atomic():
+        # Lock the local product (if it exists) *before* fetching it. A concurrent
+        # event for the same product waits here, then fetches a newer copy, so the
+        # latest Shopify state always wins, even when updatedAt does not change
+        # (inventory-only changes). New products have no row to lock; the unique
+        # constraint on (shop, shopify_product_id) covers that case.
+        list(
+            Product.objects.select_for_update()
+            .filter(shop=event.shop, shopify_product_id=product_gid)
+            .values_list("pk", flat=True)
         )
 
-    # Reuse the existing synchronization service.
-    result = sync_product(shopify_product, shop=event.shop)
+        logger.info(
+            "Retrieving latest Shopify product: %s",
+            product_gid,
+        )
+
+        # Retrieve the latest product, including its variants.
+        shopify_product = get_shopify_product(product_gid, shop=event.shop)
+
+        if not shopify_product:
+            raise ShopifyWebhookProcessingError(
+                f"Shopify product {product_gid} was not found."
+            )
+
+        result = sync_product(shopify_product, shop=event.shop)
 
     logger.info(
         "Product synchronized successfully: %s",

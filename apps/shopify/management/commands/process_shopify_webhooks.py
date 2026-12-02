@@ -5,10 +5,11 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.utils import timezone
 
+from apps.shopify.models import WebhookEventStatus
 from apps.shopify.services import webhook_events
-from apps.shopify.services.webhook_events import StaleEventState
 from apps.shopify.webhooks.handlers import process_webhook_event
 
 logger = logging.getLogger(__name__)
@@ -47,10 +48,11 @@ class Command(BaseCommand):
 
         try:
             while True:
-                events = webhook_events.due_events(limit=limit)
+                # Locks and moves them to processing; other workers skip these rows.
+                events = webhook_events.claim_due_events(limit=limit)
 
                 if events:
-                    self.stdout.write(f"Found {len(events)} due webhook events.")
+                    self.stdout.write(f"Claimed {len(events)} due webhook events.")
 
                 for event in events:
                     self.process(event)
@@ -64,12 +66,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("Webhook processor stopped."))
 
     def process(self, event):
-        try:
-            webhook_events.mark_processing(event)
-        except StaleEventState:
-            # Another worker got to it first.
-            return
-
+        """Run one claimed event. Its writes and `succeeded` commit together."""
         log_context = {
             "event_id": event.pk,
             "topic": event.topic,
@@ -78,8 +75,12 @@ class Command(BaseCommand):
         }
 
         try:
-            process_webhook_event(event)
+            with transaction.atomic():
+                process_webhook_event(event)
+                webhook_events.mark_succeeded(event)
         except Exception as error:
+            # Everything the handler wrote was rolled back; the event is still processing.
+            event.status = WebhookEventStatus.PROCESSING
             # Fixed delay for now; V2-13 adds backoff, attempt limits and dead-lettering.
             retry_at = timezone.now() + timedelta(
                 seconds=settings.SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
@@ -91,6 +92,5 @@ class Command(BaseCommand):
             )
             return
 
-        webhook_events.mark_succeeded(event)
         logger.info("Webhook event processed", extra=log_context)
         self.stdout.write(self.style.SUCCESS(f"Successfully processed event #{event.pk}"))

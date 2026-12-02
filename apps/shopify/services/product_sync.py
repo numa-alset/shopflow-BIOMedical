@@ -1,10 +1,14 @@
+import logging
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
+from django.utils.dateparse import parse_datetime
 from django.utils.text import slugify
 
 from apps.products.models import Product, ProductVariant
 from apps.shopify.client import ShopifyAPIError, ShopifyClient
+
+logger = logging.getLogger(__name__)
 
 # ==================================================
 # GRAPHQL QUERIES
@@ -229,6 +233,7 @@ class ShopifyProductService:
                 handle
                 descriptionHtml
                 status
+                updatedAt
 
                 variants(first: 100) {
 
@@ -281,9 +286,14 @@ class ProductSyncService:
     def __init__(self, product_service=None, shop=None):
 
         self.shop = shop
-        self.product_service = (
-            product_service or ShopifyProductService(shop=shop)
-        )
+        self._product_service = product_service
+
+    @property
+    def product_service(self):
+        # Created on first use: syncing a product we already have needs no API client.
+        if self._product_service is None:
+            self._product_service = ShopifyProductService(shop=self.shop)
+        return self._product_service
 
     @staticmethod
     def _validate_product(shopify_product):
@@ -365,6 +375,16 @@ class ProductSyncService:
     # SYNC ONE PRODUCT
     # --------------------------------------------------
 
+    @staticmethod
+    def _shopify_updated_at(shopify_product):
+        value = shopify_product.get("updatedAt")
+        if not value:
+            return None
+        parsed = parse_datetime(str(value).replace("Z", "+00:00"))
+        if parsed is None:
+            raise ValueError("Invalid Shopify product updatedAt.")
+        return parsed
+
     @transaction.atomic
     def sync_product(self, shopify_product):
 
@@ -373,6 +393,38 @@ class ProductSyncService:
         product_defaults = self._get_product_defaults(
             shopify_product
         )
+
+        incoming_updated_at = self._shopify_updated_at(shopify_product)
+
+        # Lock the existing row so concurrent syncs of one product run one at a time,
+        # then refuse data older than what we already applied.
+        existing = (
+            Product.objects.select_for_update()
+            .filter(shop=self.shop, shopify_product_id=shopify_product["id"])
+            .only("pk", "shopify_updated_at")
+            .first()
+        )
+        if (
+            existing
+            and incoming_updated_at
+            and existing.shopify_updated_at
+            and incoming_updated_at < existing.shopify_updated_at
+        ):
+            logger.info(
+                "Skipping stale Shopify product data: product=%s incoming=%s stored=%s",
+                shopify_product["id"],
+                incoming_updated_at,
+                existing.shopify_updated_at,
+            )
+            return {
+                "product_created": False,
+                "variants_created": 0,
+                "variants_updated": 0,
+                "skipped_stale": True,
+            }
+
+        if incoming_updated_at:
+            product_defaults["shopify_updated_at"] = incoming_updated_at
 
         try:
 
@@ -424,6 +476,7 @@ class ProductSyncService:
             "product_created": product_created,
             "variants_created": variants_created,
             "variants_updated": variants_updated,
+            "skipped_stale": False,
         }
 
     # --------------------------------------------------
