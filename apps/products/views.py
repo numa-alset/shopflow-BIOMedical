@@ -32,10 +32,10 @@ class ProductViewSet(ReadOnlyModelViewSet):
         shop = getattr(self.request, "shop", None)
         if shop is None:
             return Product.objects.none()
-        return Product.objects.filter(shop=shop).prefetch_related(
+        return Product.objects.alive().filter(shop=shop).prefetch_related(
             Prefetch(
                 "variants",
-                queryset=ProductVariant.objects.filter(shop=shop),
+                queryset=ProductVariant.objects.alive().filter(shop=shop),
             )
         )
 
@@ -56,8 +56,8 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
         if shop is None:
             return ProductVariant.objects.none()
         return (
-            ProductVariant.objects
-            .filter(shop=shop, product__shop=shop)
+            ProductVariant.objects.alive()
+            .filter(shop=shop, product__shop=shop, product__is_deleted=False)
             .select_related("product")
         )
 
