@@ -20,7 +20,6 @@ ALLOWED_HOSTS = [
     for host in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
     if host.strip()
 ]
-print(f"ALLOWED_HOSTS: {ALLOWED_HOSTS}")
 
 # Origins allowed to send unsafe (POST/PUT/...) requests, e.g. an ngrok tunnel.
 # Defaults to https://<host> for every non-local host in ALLOWED_HOSTS.
