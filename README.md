@@ -107,6 +107,8 @@ A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 | `DJANGO_SECURE_HSTS_PRELOAD` | — | `false` (opt-in) |
 | `DJANGO_LOG_FORMAT` | `console` (dev), `json` (prod) | `json` for log collectors |
 | `DJANGO_LOG_LEVEL` | `INFO` | |
+| `CUSTOMER_DATA_RETENTION_DAYS` | `365` | customer data on orders/payloads removed after this (see `docs/PRIVACY.md`) |
+| `PRIVACY_EXPORT_RETENTION_DAYS` | `30` | data-request exports cleared after this |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
 Production settings refuse to start if a required value is missing.

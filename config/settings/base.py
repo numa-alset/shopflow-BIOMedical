@@ -202,3 +202,10 @@ def build_logging(log_format, level):
 
 
 LOGGING = build_logging(LOG_FORMAT, LOG_LEVEL)
+
+
+# Customer data retention (V2-29). Orders keep their business data, but customer data on
+# orders and in stored order webhook payloads is removed after this many days.
+CUSTOMER_DATA_RETENTION_DAYS = int(os.getenv("CUSTOMER_DATA_RETENTION_DAYS", "365"))
+# Data request exports (personal data for the merchant to send on) are cleared after this.
+PRIVACY_EXPORT_RETENTION_DAYS = int(os.getenv("PRIVACY_EXPORT_RETENTION_DAYS", "30"))
