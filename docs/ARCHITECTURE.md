@@ -104,6 +104,19 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
 why, how long it is kept, and the GDPR compliance webhooks (`customers/data_request`,
 `customers/redact`, `shop/redact`). These topics are accepted for inactive shops too.
 `shop/redact` is refused while the shop is still active.
+**Error tracking** (V2-28, `apps/common/sentry.py`): Sentry is enabled only when `SENTRY_DSN`
+is set, with `environment` and `release` (`SENTRY_RELEASE` or `GIT_SHA`).
+
+- **Data collection is turned down:** no user identity, cookies, request bodies (webhook bodies
+  hold customer data), query strings, stack frame variables or SQL parameters. Request headers
+  are limited to an allowlist that leaves out HMAC and token headers.
+- `before_send` runs `redact()` over every string in the event.
+- **What gets reported:** unhandled request errors (Django integration), and webhook events
+  that go **dead**, tagged with `event_id`, `shop_id`, `topic`, `attempt` and `correlation_id`.
+  Retries are not reported. Log records do not create Sentry events; they are only breadcrumbs.
+- Every request sets the `request_id` tag, which links an issue to its log lines.
+- `python manage.py sentry_test` sends a test error to check the setup.
+- Tracing is off (`SENTRY_TRACES_SAMPLE_RATE=0`) until V2-21.
 
 **Webhooks: receive fast, process later.**
 
