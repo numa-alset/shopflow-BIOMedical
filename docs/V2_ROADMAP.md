@@ -20,7 +20,8 @@ recommended order for the rest.
 | V2-13 Retry policy and dead letters | Testing | PR #8 (merged): backoff with jitter, max 5 attempts, non-retryable → dead, replay command + admin action |
 | V2-24 Shopify API resilience | Testing | PR #9 (merged): retries for 429/5xx/timeouts, GraphQL throttling, typed errors, 401 refresh, locked token refresh |
 | V2-05 Separate product create/update handlers | Testing | PR #10 (merged): validated ProductData, per-topic handlers, stale skip before API call |
-| V2-06 Product deletion and recovery | In review | soft delete with `is_deleted`/`deleted_at`, handle freed, restore on re-sync, `.alive()` read paths |
+| V2-06 Product deletion and recovery | Testing | PR #11 (merged): soft delete with `is_deleted`/`deleted_at`, handle freed, restore on re-sync, `.alive()` read paths |
+| V2-10 Inventory movement history | In review | `record_stock_change` is the only stock writer; append-only `InventoryMovement` with source + webhook event |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

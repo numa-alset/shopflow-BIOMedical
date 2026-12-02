@@ -186,6 +186,15 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
 - **Sync**: `update_or_create` keyed by Shopify GID inside one transaction per product;
   a bad variant rolls back that product only. Data older than `Product.shopify_updated_at`
   is skipped.
+- **Stock history** (V2-10): `apps.inventory.services.record_stock_change()` is the only code
+  that changes `ProductVariant.inventory_quantity`. It locks the variant, sets the quantity and
+  writes an `InventoryMovement` (previous, new, delta, source, webhook event) in one
+  transaction. Nothing is written when the quantity is unchanged. Sources: `webhook`
+  (product and inventory webhooks, with the event linked), `sync` (manual or bulk sync),
+  `reconciliation` (V2-23) and `manual`. A new variant starts at 0, so its first sync is
+  recorded as `0 → n`. Movements are append-only (model `save`/`delete` refuse changes,
+  admin is read-only). The event link is `SET_NULL`, so purging old webhook events keeps
+  the history. Index: `(shop, variant, created_at)`.
 - **Order lines** keep `sku_snapshot`, `product_title_snapshot`, and `unit_price` so history
   stays correct if the product is renamed or deleted. The variant FK is `SET_NULL`.
 - **Minimum stock** updates use `select_for_update`.
