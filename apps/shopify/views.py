@@ -4,6 +4,7 @@ import logging
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from rest_framework import status
@@ -22,6 +23,16 @@ from apps.shops.services import check_shop_connection, disconnect_shop
 from .client import ShopifyAPIError
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_triggered_at(value):
+    """Parse X-Shopify-Triggered-At; a missing or malformed value is not fatal."""
+    if not value:
+        return None
+    try:
+        return parse_datetime(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
 
 @csrf_exempt
@@ -92,6 +103,7 @@ def shopify_webhook_receiver(request):
             "topic": topic,
             "shop_domain": normalized_domain,
             "payload": payload,
+            "triggered_at": _parse_triggered_at(request.headers.get("X-Shopify-Triggered-At")),
         },
     )
 

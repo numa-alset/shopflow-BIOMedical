@@ -12,6 +12,10 @@ recommended order for the rest.
 | V2-02 Harden API security and production config | Testing | merged to staging in af09d24 |
 | V2-03 Shop model and credential management | Testing | merged to staging in af09d24 |
 | V2-04 Scope data and uniqueness by shop | Testing | merged to staging; nullable `shop` FK accepted (empty DB) |
+| V2-25 CI pipeline | Testing | PR #1 |
+| V2-26 Rate limiting behind a proxy | Testing | PR #2 (fixes X-Forwarded-For throttle bypass) |
+| V2-34 Shop connection model | Testing | PR #3, ADR 0001: client credentials, own stores |
+| V2-11 Webhook event state machine | In review | status lifecycle, guarded transitions, admin |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

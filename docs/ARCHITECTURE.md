@@ -70,8 +70,31 @@ Shopify ──POST──> /api/shopify/webhooks/
                    4. get_or_create(shop, webhook_id) ───────────────────── 200 {duplicate: true|false}
 
 process_shopify_webhooks (worker)
-                   picks unprocessed events oldest first → topic handler → marks processed / stores error
+                   picks due events oldest first → mark processing → topic handler
+                   → succeeded, or retry after SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS
 ```
+
+**Webhook event lifecycle** (V2-11). `ShopifyWebhookEvent.status`:
+
+```text
+pending ──> processing ──> succeeded
+               │
+               ├──> retry ──(next_attempt_at reached)──> processing …
+               └──> dead ──(manual requeue)──> pending
+```
+
+- Only `apps/shopify/services/webhook_events.py` changes the status. Each change is a guarded
+  `UPDATE … WHERE status = <expected>`: a transition the lifecycle doesn't allow raises
+  `InvalidTransition`, and a row another worker already changed raises `StaleEventState`
+  instead of being overwritten.
+- Each attempt increments `attempts` and sets `started_at`. Failures store `last_error`
+  (max 2,000 characters).
+- `correlation_id` (UUID) ties together the log lines of one delivery. `triggered_at` comes
+  from `X-Shopify-Triggered-At`.
+- An index on `(status, next_attempt_at)` serves the worker's "what is due?" query.
+- Events are visible (read-only) in the Django admin, filterable by status, topic and shop.
+- Not yet: backoff, attempt limits, dead-lettering (V2-13), and safe claiming
+  across workers (V2-12).
 
 Storing first means a slow Shopify API or a bug in a handler never makes the webhook
 endpoint slow or failing, and Shopify's retries can't create duplicates.
@@ -97,7 +120,7 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
 | Missing/invalid config | `ImproperlyConfigured` → 503 from the API, command fails fast |
 | Network / HTTP / invalid JSON / GraphQL errors | `ShopifyAPIError` → 502, shop marked `error` with `last_error` |
 | Bad webhook signature | 401, nothing stored |
-| Handler failure | event stays unprocessed, error text stored, retried next cycle |
+| Handler failure | event → `retry` with `last_error`, due again after `SHOPIFY_WEBHOOK_RETRY_DELAY_SECONDS` (default 60) |
 | Invalid payload values | `ValidationError` before anything is written |
 
 Generic messages are returned to API clients; details go to logs.
