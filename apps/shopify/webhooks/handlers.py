@@ -11,6 +11,7 @@ from apps.shopify.constants import (
     PRODUCT_DELETE_TOPIC,
     PRODUCT_UPDATE_TOPIC,
 )
+from apps.shopify.services.inventory_sync import sync_inventory_level
 from apps.shopify.services.order_sync import OrderSyncService
 from apps.shopify.services.product_deletion import soft_delete_product
 from apps.shopify.services.product_payloads import (
@@ -20,7 +21,6 @@ from apps.shopify.services.product_payloads import (
 from apps.shopify.services.product_sync import (
     ProductSyncService,
     get_shopify_product,
-    sync_products,
 )
 from apps.shopify.services.retry_policy import is_retryable
 from apps.shopify.webhooks.errors import (
@@ -202,23 +202,7 @@ def handle_product_delete(event):
 
 
 def handle_inventory_update(event):
-    """
-    Temporarily synchronize all products after an inventory update.
-    """
-
-    logger.info(
-        "Inventory update received. Synchronizing all Shopify products."
-    )
-
-    result = sync_products(
-        shop=event.shop,
-        stock_source=InventoryMovement.Source.WEBHOOK,
-        webhook_event=event,
-    )
-
-    logger.info(
-        "Product synchronization completed: %s",
-        result,
-    )
-
+    """inventory_levels/update: update only the affected variant (V2-07)."""
+    result = sync_inventory_level(event)
+    logger.info("Inventory update for %s: %s", result["inventory_item"], result["action"])
     return result

@@ -188,18 +188,28 @@ class SyncRecordsMovementsTests(TestCase):
         self.assertEqual(movement.source, Source.WEBHOOK)
         self.assertEqual(movement.webhook_event, event)
 
-    def test_inventory_webhook_full_sync_records_source_and_event(self):
+    def test_inventory_webhook_records_source_and_event(self):
+        # V2-07: inventory webhooks update one variant (no full sync any more).
+        from apps.shopify.services.inventory_sync import InventoryItemSnapshot
+
+        self.sync([2])
+        ProductVariant.objects.update(shopify_inventory_item_id="gid://shopify/InventoryItem/5")
         event = ShopifyWebhookEvent.objects.create(
             shop=self.shop, webhook_id="w3", topic="inventory_levels/update",
-            shop_domain=self.shop.domain, payload={"inventory_item_id": 1},
+            shop_domain=self.shop.domain, payload={"inventory_item_id": 5},
+        )
+        snapshot = InventoryItemSnapshot(
+            inventory_item_id="gid://shopify/InventoryItem/5",
+            variant_id="gid://shopify/ProductVariant/1",
+            inventory_quantity=4,
         )
 
         with patch(
-            "apps.shopify.services.product_sync.ShopifyProductService.get_products",
-            return_value=[graphql_product([4])],
-        ), patch("apps.shopify.services.product_sync.ShopifyClient"):
+            "apps.shopify.services.inventory_sync.fetch_inventory_item", return_value=snapshot
+        ):
             handle_inventory_update(event)
 
-        movement = InventoryMovement.objects.get()
+        movement = InventoryMovement.objects.order_by("-pk").first()
+        self.assertEqual((movement.previous_quantity, movement.new_quantity), (2, 4))
         self.assertEqual(movement.source, Source.WEBHOOK)
         self.assertEqual(movement.webhook_event, event)
