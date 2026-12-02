@@ -2,6 +2,7 @@ import logging
 
 from django.db import transaction
 
+from apps.inventory.models import InventoryMovement
 from apps.products.models import Product
 from apps.shopify.constants import (
     INVENTORY_LEVELS_UPDATE_TOPIC,
@@ -173,7 +174,11 @@ def _sync_product_from_webhook(event):
                 "product": reference.shopify_id,
             }
 
-        result = ProductSyncService(shop=event.shop).sync_product_data(
+        result = ProductSyncService(
+            shop=event.shop,
+            stock_source=InventoryMovement.Source.WEBHOOK,
+            webhook_event=event,
+        ).sync_product_data(
             product_from_graphql(shopify_product)
         )
 
@@ -205,7 +210,11 @@ def handle_inventory_update(event):
         "Inventory update received. Synchronizing all Shopify products."
     )
 
-    result = sync_products(shop=event.shop)
+    result = sync_products(
+        shop=event.shop,
+        stock_source=InventoryMovement.Source.WEBHOOK,
+        webhook_event=event,
+    )
 
     logger.info(
         "Product synchronization completed: %s",

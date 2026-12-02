@@ -3,6 +3,8 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.inventory.models import InventoryMovement
+from apps.inventory.services import record_stock_change
 from apps.products.models import Product, ProductVariant
 from apps.shopify.client import ShopifyAPIError, ShopifyClient
 from apps.shopify.services.product_payloads import (
@@ -285,10 +287,20 @@ class ShopifyProductService:
 
 class ProductSyncService:
 
-    def __init__(self, product_service=None, shop=None):
+    def __init__(
+        self,
+        product_service=None,
+        shop=None,
+        *,
+        stock_source=InventoryMovement.Source.SYNC,
+        webhook_event=None,
+    ):
 
         self.shop = shop
         self._product_service = product_service
+        # Recorded on every stock change this sync makes (V2-10).
+        self.stock_source = stock_source
+        self.webhook_event = webhook_event
 
     @property
     def product_service(self):
@@ -366,7 +378,10 @@ class ProductSyncService:
             variants_updated = 0
 
             for variant in data.variants:
-                _, variant_created = ProductVariant.objects.update_or_create(
+                # Stock is not set here: record_stock_change sets it and writes
+                # the movement (a new variant starts at 0, so its first sync is
+                # recorded as 0 → n).
+                local_variant, variant_created = ProductVariant.objects.update_or_create(
                     shopify_variant_id=variant.shopify_id,
                     shop=self.shop,
                     defaults={
@@ -375,11 +390,16 @@ class ProductSyncService:
                         "title": variant.title,
                         "sku": variant.sku,
                         "price": variant.price,
-                        "inventory_quantity": variant.inventory_quantity,
                         "shopify_inventory_item_id": variant.inventory_item_id,
                         "is_deleted": False,
                         "deleted_at": None,
                     },
+                )
+                record_stock_change(
+                    local_variant,
+                    variant.inventory_quantity,
+                    source=self.stock_source,
+                    webhook_event=self.webhook_event,
                 )
                 if variant_created:
                     variants_created += 1
@@ -477,9 +497,9 @@ def get_shopify_product(product_id, shop=None):
     return service.get_product(product_id)
 
 
-def sync_products(shop=None):
+def sync_products(shop=None, **options):
 
-    service = ProductSyncService(shop=shop)
+    service = ProductSyncService(shop=shop, **options)
 
     return service.sync_products()
 
