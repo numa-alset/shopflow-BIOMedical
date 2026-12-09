@@ -54,7 +54,13 @@ DATABASES = {
 }
 
 # HTTPS and browser security
-SECURE_SSL_REDIRECT = True
+# On by default. Turn off only for a local, HTTP-only run of the production image
+# (docker compose); `check --deploy` warns when it is off.
+SECURE_SSL_REDIRECT = os.getenv("DJANGO_SECURE_SSL_REDIRECT", "true").lower() not in {
+    "0",
+    "false",
+    "no",
+}
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -91,6 +97,17 @@ CSRF_TRUSTED_ORIGINS = [
 LOG_FORMAT = os.getenv("DJANGO_LOG_FORMAT", "json").strip().lower()
 LOGGING = build_logging(LOG_FORMAT, LOG_LEVEL)
 
+# Static files: hashed names + compression, served by WhiteNoise (V2-27).
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+# Reuse database connections across requests (seconds; 0 = close after each request).
+DATABASES["default"]["CONN_MAX_AGE"] = int(os.getenv("DJANGO_DB_CONN_MAX_AGE", "60"))
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
+# Sentry (V2-28): production environment by default, then initialise.
 SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "production").strip()
 
 configure_sentry()

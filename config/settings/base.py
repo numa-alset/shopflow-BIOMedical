@@ -55,9 +55,13 @@ INSTALLED_APPS = [
 
 # Request handling
 MIDDLEWARE = [
-    # First, so every later middleware and view logs with the request ID.
+    # /healthz and /readyz: answered before host checks and the HTTPS redirect (V2-27).
+    "apps.common.health.HealthCheckMiddleware",
+    # So every later middleware and view logs with the request ID.
     "apps.common.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Serves collected static files (admin) from the app server (V2-27).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

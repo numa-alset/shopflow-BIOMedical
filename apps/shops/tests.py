@@ -229,6 +229,14 @@ class ProductionSettingsTests(TestCase):
         self.assertEqual(behind_proxy.REST_FRAMEWORK["NUM_PROXIES"], 1)
         self.assertEqual(explicit.REST_FRAMEWORK["NUM_PROXIES"], 2)
 
+    def test_https_redirect_is_on_unless_explicitly_disabled(self):
+        self.assertTrue(self._load(DJANGO_SECURE_SSL_REDIRECT="").SECURE_SSL_REDIRECT)
+        self.assertFalse(self._load(DJANGO_SECURE_SSL_REDIRECT="false").SECURE_SSL_REDIRECT)
+
+    def test_static_files_use_hashed_compressed_storage(self):
+        storage = self._load().STORAGES["staticfiles"]["BACKEND"]
+        self.assertEqual(storage, "whitenoise.storage.CompressedManifestStaticFilesStorage")
+
     def test_invalid_num_proxies_is_rejected(self):
         with self.assertRaises(ImproperlyConfigured):
             self._load(DJANGO_NUM_PROXIES="-1")
