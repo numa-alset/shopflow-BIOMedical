@@ -166,6 +166,10 @@ SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS = int(os.getenv("SHOPIFY_WEBHOOK_RETRY_MAX_SEC
 SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS = int(
     os.getenv("SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS", "600")
 )
+# Inventory reconciliation (V2-23). A run needs attention (notification, V2-18)
+# when it fixes at least this many variants, or when this many runs in a row failed.
+RECONCILIATION_ALERT_FIX_THRESHOLD = int(os.getenv("RECONCILIATION_ALERT_FIX_THRESHOLD", "25"))
+RECONCILIATION_ALERT_FAILURE_STREAK = int(os.getenv("RECONCILIATION_ALERT_FAILURE_STREAK", "3"))
 # Dedicated key for encrypting stored shop access tokens. It intentionally
 # does NOT fall back to DJANGO_SECRET_KEY: rotating the Django secret must not
 # make stored Shopify tokens undecryptable.

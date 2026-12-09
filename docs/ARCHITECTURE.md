@@ -265,6 +265,20 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
   recorded as `0 → n`. Movements are append-only (model `save`/`delete` refuse changes,
   admin is read-only). The event link is `SET_NULL`, so purging old webhook events keeps
   the history. Index: `(shop, variant, created_at)`.
+- **Reconciliation** (V2-23, `apps/shopify/services/reconciliation.py`): repairs what webhooks
+  missed. `reconcile_inventory(shop)` pages through all Shopify variants (`productVariants`,
+  100 per page; the client handles throttling) and compares each total with ours. A difference
+  is fixed with `record_stock_change(source="reconciliation")`, unless the variant got a stock
+  movement after that page was read (a webhook was faster; ours is newer). Only after a complete
+  listing are products and variants Shopify no longer lists soft-deleted, and only rows that
+  existed and were untouched since the run started. A failure halfway keeps the fixes made so
+  far and deletes nothing; an empty listing deletes nothing either. Each run is a
+  `ReconciliationRun` (checked, fixed, failed, skipped, unknown, soft-deleted, duration, error).
+  A run gets an `attention_reason` when it fixes `RECONCILIATION_ALERT_FIX_THRESHOLD` (25)
+  variants or more, or ends a streak of `RECONCILIATION_ALERT_FAILURE_STREAK` (3) failures;
+  V2-18 notifies on those and sets `notified_at`. Manual runs
+  (`manage.py reconcile_inventory --shop-id N | --all`) are audited. The nightly job
+  (`reconcile_all_shops`, active connected shops) is wired to Celery Beat in V2-14.
 - **Order lines** keep `sku_snapshot`, `product_title_snapshot`, and `unit_price` so history
   stays correct if the product is renamed or deleted. The variant FK is `SET_NULL`.
 - **Minimum stock** updates use `select_for_update`.
@@ -314,8 +328,9 @@ Keys that look like credentials (`token`, `secret`, `password`, `api_key`, …) 
 
 | `webhook_subscriptions.synced` | `sync_subscriptions` (connect, command) |
 | `shop.uninstalled` | `uninstall_shop` (`app/uninstalled` webhook) |
+| `inventory.reconciliation_run` | `reconcile_inventory` (manual runs only) |
 
-Reconciliation and notification routing add their own actions as they land (V2-23, V2-18).
+Notification routing adds its action with V2-18.
 
 ## Frontend
 

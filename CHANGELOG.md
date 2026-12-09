@@ -18,6 +18,9 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Inventory reconciliation (V2-23): `reconcile_inventory` compares stock with Shopify, fixes
+  drift through the stock history, soft-deletes what Shopify no longer has, stores a
+  `ReconciliationRun`; `manage.py reconcile_inventory`.
 - Webhook subscription management (V2-16): `WebhookSubscription`, `sync_subscriptions`
   (creates missing, fixes wrong URLs, deletes stale), runs on first connect and via
   `sync_webhook_subscriptions`; `app/uninstalled` deactivates and disconnects the shop.

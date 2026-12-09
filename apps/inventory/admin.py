@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.inventory.models import InventoryMovement
+from apps.inventory.models import InventoryMovement, ReconciliationRun
 
 
 @admin.register(InventoryMovement)
@@ -22,6 +22,36 @@ class InventoryMovementAdmin(admin.ModelAdmin):
     date_hierarchy = "created_at"
     list_select_related = ("variant", "variant__product", "shop", "webhook_event")
     raw_id_fields = ("variant", "webhook_event")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReconciliationRun)
+class ReconciliationRunAdmin(admin.ModelAdmin):
+    """Read-only run history (V2-23)."""
+
+    list_display = (
+        "started_at",
+        "shop",
+        "trigger",
+        "status",
+        "variants_checked",
+        "variants_fixed",
+        "variants_failed",
+        "variants_soft_deleted",
+        "duration_ms",
+        "attention_reason",
+    )
+    list_filter = ("status", "trigger", "shop")
+    date_hierarchy = "started_at"
+    list_select_related = ("shop",)
 
     def has_add_permission(self, request):
         return False
