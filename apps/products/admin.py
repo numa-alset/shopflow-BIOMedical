@@ -1,6 +1,15 @@
 from django.contrib import admin
 
 from .models import Product, ProductVariant
+from .services.product_service import update_variant_minimum_stock
+
+
+def _save_minimum_stock(request, variant):
+    """minimum_stock is the only editable field; save it through the service so
+    the change is audited (V2-20). Deleted variants are not part of the catalog."""
+    if variant.is_deleted:
+        return
+    update_variant_minimum_stock(variant.pk, variant.minimum_stock, actor=request.user)
 
 
 class ProductVariantInline(admin.TabularInline):
@@ -81,6 +90,12 @@ class ProductAdmin(admin.ModelAdmin):
         ProductVariantInline,
     ]
 
+    def save_formset(self, request, form, formset, change):
+        if formset.model is not ProductVariant:
+            return super().save_formset(request, form, formset, change)
+        for variant in formset.save(commit=False):
+            _save_minimum_stock(request, variant)
+
     def has_add_permission(self, request):
         return False
 
@@ -135,6 +150,9 @@ class ProductVariantAdmin(admin.ModelAdmin):
     list_select_related = (
         "product",
     )
+
+    def save_model(self, request, obj, form, change):
+        _save_minimum_stock(request, obj)
 
     def has_add_permission(self, request):
         return False

@@ -57,7 +57,7 @@ class Command(BaseCommand):
         replayed = 0
         for event in events:
             try:
-                webhook_events.requeue(event)
+                webhook_events.requeue(event)  # actor=None: run from the shell → "system"
                 replayed += 1
             except StaleEventState:
                 self.stdout.write(self.style.WARNING(f"#{event.pk} changed meanwhile, skipped"))

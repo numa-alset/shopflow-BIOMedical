@@ -58,12 +58,12 @@ class ShopifyWebhookEventAdmin(admin.ModelAdmin):
     )
     def replay_dead_events(self, request, queryset):
         replayed = skipped = 0
-        for event in queryset.order_by("received_at", "pk"):
+        for event in queryset.select_related("shop").order_by("received_at", "pk"):
             if event.status != WebhookEventStatus.DEAD:
                 skipped += 1
                 continue
             try:
-                webhook_events.requeue(event)
+                webhook_events.requeue(event, actor=request.user)
                 replayed += 1
             except StaleEventState:
                 skipped += 1

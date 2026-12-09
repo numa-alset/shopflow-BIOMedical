@@ -27,6 +27,7 @@ recommended order for the rest.
 | V2-28 Sentry error tracking | In review | off without DSN, privacy-first data collection, redacted events, dead events reported with tags, `sentry_test` |
 | V2-29 Customer data privacy and compliance webhooks | In review | `docs/PRIVACY.md`, retention command, data request export, customer and shop redaction |
 | V2-27 Docker, gunicorn, health checks | In review | multi-stage non-root image, compose with release step, `/healthz` `/readyz`, WhiteNoise, CI image smoke test |
+| V2-20 Audit trail | In review | `AuditLog` + `audit.record()`; shop test/disconnect, memberships, minimum stock, manual sync, replay; secrets masked; read-only admin |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

@@ -108,6 +108,7 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
                 variant_id=int(pk),
                 minimum_stock=serializer.validated_data["minimum_stock"],
                 shop_id=self.request.shop.pk,
+                actor=request.user,
             )
         except ProductVariantNotFoundError:
             return Response(

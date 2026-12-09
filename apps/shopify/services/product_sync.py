@@ -504,6 +504,36 @@ def sync_products(shop=None, **options):
     return service.sync_products()
 
 
+def run_manual_sync(shop, *, actor=None):
+    """A full catalog sync started by a person (command, later the API), audited (V2-20).
+
+    The audit entry is written whether the sync succeeds or fails; a failure is
+    re-raised afterwards.
+    """
+    from apps.audit import services as audit
+    from apps.common.redaction import redact
+
+    try:
+        stats = sync_products(shop=shop)
+    except Exception as error:
+        audit.record(
+            audit.Action.CATALOG_SYNC,
+            actor=actor,
+            shop=shop,
+            entity=shop,
+            after={"succeeded": False, "error": redact(error)[:500]},
+        )
+        raise
+    audit.record(
+        audit.Action.CATALOG_SYNC,
+        actor=actor,
+        shop=shop,
+        entity=shop,
+        after={"succeeded": True, **stats},
+    )
+    return stats
+
+
 def sync_product(shopify_product, shop=None):
 
     service = ProductSyncService(shop=shop)

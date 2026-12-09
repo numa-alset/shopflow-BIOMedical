@@ -111,12 +111,26 @@ def mark_dead(event, *, error):
     return _transition(event, S.DEAD, last_error=_safe_error(error), next_attempt_at=None)
 
 
-def requeue(event):
+def requeue(event, *, actor=None):
     """dead → pending with a fresh attempt budget (manual replay).
 
-    ``last_error`` is kept for context until the event succeeds.
+    ``last_error`` is kept for context until the event succeeds. The replay is
+    audited (V2-20); ``actor`` is the user who asked for it (None = system).
     """
-    return _transition(event, S.PENDING, attempts=0, next_attempt_at=None)
+    from apps.audit import services as audit
+
+    before = {"status": event.status, "attempts": event.attempts}
+    with transaction.atomic():
+        _transition(event, S.PENDING, attempts=0, next_attempt_at=None)
+        audit.record(
+            audit.Action.WEBHOOK_EVENT_REPLAYED,
+            actor=actor,
+            shop=event.shop,
+            entity=event,
+            before=before,
+            after={"status": event.status, "attempts": event.attempts, "topic": event.topic},
+        )
+    return event
 
 
 def due_events(*, now=None, limit=10):

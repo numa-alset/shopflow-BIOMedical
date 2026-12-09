@@ -277,6 +277,27 @@ Generic messages are returned to API clients; details go to logs.
   HTTPS redirect, secure cookies, HSTS, and optionally trusts a proxy's `X-Forwarded-Proto`.
 - No secrets in code; `.env` is git-ignored.
 
+### Audit trail (V2-20)
+
+`apps.audit` records who did what for every sensitive action in an append-only `AuditLog`
+(actor or `system`, shop, action, entity, before/after, IP, request ID). Services write the
+entry with `apps.audit.services.record(...)`, inside the same transaction as the change, so a
+rolled-back change leaves no entry. Views only pass `actor=request.user`; the IP and request ID
+come from `AuditContextMiddleware` (the IP honours `DJANGO_NUM_PROXIES` like the throttles).
+Keys that look like credentials (`token`, `secret`, `password`, `api_key`, …) are stored as
+`[redacted]`, and every string goes through the log redaction rules. The admin is read-only.
+
+| Action | Written by |
+| --- | --- |
+| `shop.connection_tested` · `shop.disconnected` | `apps.shops.services` (API) |
+| `membership.added` · `membership.role_changed` · `membership.removed` | `apps.shops.services` (admin) |
+| `variant.minimum_stock_changed` | `update_variant_minimum_stock` (API, admin) |
+| `catalog.sync` | `run_manual_sync` (`sync_shopify_products`) |
+| `webhook_event.replayed` | `webhook_events.requeue` (admin, `replay_webhook_events`) |
+
+Subscription sync, reconciliation and notification routing add their own actions as they land
+(V2-16, V2-23, V2-18).
+
 ## Frontend
 
 React + TanStack Query. JWTs are kept in `sessionStorage`, attached by an axios interceptor,
