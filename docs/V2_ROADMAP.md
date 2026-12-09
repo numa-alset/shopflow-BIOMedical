@@ -30,6 +30,7 @@ recommended order for the rest.
 | V2-20 Audit trail | In review | `AuditLog` + `audit.record()`; shop test/disconnect, memberships, minimum stock, manual sync, replay; secrets masked; read-only admin |
 | V2-16 Webhook subscriptions | In review | `WebhookSubscription` + `sync_subscriptions` (create/fix URL/delete stale), on connect + command, `app/uninstalled`. **Left for V2-14:** daily Beat job calling `sync_all_shops()` |
 | V2-23 Inventory reconciliation | In review | `reconcile_inventory` + `ReconciliationRun`, fixes via `record_stock_change`, soft-deletes after a full listing, `attention_reason`, command. **Left:** nightly Beat job (V2-14), sending the notification (V2-18) |
+| V2-09 Low-stock alerts | In review | `InventoryAlert` lifecycle inside `record_stock_change` and minimum-stock changes, one active per (variant, kind), resolved on soft delete, outbox helpers, `refresh_stock_alerts`. **Left for V2-18:** sending the messages |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

@@ -3,6 +3,7 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.inventory.alerts import resolve_alerts_for_deleted_variants
 from apps.inventory.models import InventoryMovement
 from apps.inventory.services import record_stock_change
 from apps.products.models import Product, ProductVariant
@@ -424,9 +425,11 @@ class ProductSyncService:
         variants_soft_deleted = 0
         if dropped_ids:
             now = timezone.now()
+            dropped_pks = list(dropped.values_list("pk", flat=True))
             variants_soft_deleted = dropped.update(
                 is_deleted=True, deleted_at=now, updated_at=now
             )
+            resolve_alerts_for_deleted_variants(dropped_pks, now=now)
             logger.info(
                 "Soft-deleted %s variant(s) of %s that Shopify no longer lists: %s",
                 variants_soft_deleted,

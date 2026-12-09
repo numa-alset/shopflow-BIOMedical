@@ -18,6 +18,9 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Low-stock alerts (V2-09): `InventoryAlert` opens and resolves with every stock and
+  minimum-stock change (opt-in via `minimum_stock`), one active per variant and kind;
+  notification outbox helpers for V2-18; `manage.py refresh_stock_alerts`.
 - Inventory reconciliation (V2-23): `reconcile_inventory` compares stock with Shopify, fixes
   drift through the stock history, soft-deletes what Shopify no longer has, stores a
   `ReconciliationRun`; `manage.py reconcile_inventory`.
