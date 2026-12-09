@@ -100,6 +100,10 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
   and extra fields. Stored `last_error` uses the same function.
 - Context lives in `contextvars` (`bind_log_context`). Ruff rule `T20` forbids `print()`.
 
+**Privacy** (V2-29): see [`PRIVACY.md`](PRIVACY.md) for what customer data is stored and
+why, how long it is kept, and the GDPR compliance webhooks (`customers/data_request`,
+`customers/redact`, `shop/redact`). These topics are accepted for inactive shops too.
+`shop/redact` is refused while the shop is still active.
 **Error tracking** (V2-28, `apps/common/sentry.py`): Sentry is enabled only when `SENTRY_DSN`
 is set, with `environment` and `release` (`SENTRY_RELEASE` or `GIT_SHA`).
 

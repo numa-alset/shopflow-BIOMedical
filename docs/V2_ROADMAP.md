@@ -25,6 +25,7 @@ recommended order for the rest.
 | V2-07 Targeted inventory-level sync | Testing | PR #13 (merged): one variant per event, total across locations from Shopify, stale/deleted skipped without API call |
 | V2-17 Structured logging | Testing | PR #14 (merged): JSON/console formatters, request IDs, worker event context, redaction incl. customer emails |
 | V2-28 Sentry error tracking | In review | off without DSN, privacy-first data collection, redacted events, dead events reported with tags, `sentry_test` |
+| V2-29 Customer data privacy and compliance webhooks | In review | `docs/PRIVACY.md`, retention command, data request export, customer and shop redaction |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)
