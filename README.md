@@ -144,12 +144,13 @@ with several gunicorn workers the limits apply per worker until a shared cache
 
 ```bash
 python manage.py sync_shopify_products --shop-id 1
-python manage.py register_shopify_webhooks --shop-id 1   # needs SHOPIFY_WEBHOOK_BASE_URL
+python manage.py sync_webhook_subscriptions --shop-id 1  # needs SHOPIFY_WEBHOOK_BASE_URL
 python manage.py process_shopify_webhooks --watch
 ```
 
 The dashboard's Settings page has **Test connection**, which also records the shop's health
-(`connected` / `error` + last error).
+(`connected` / `error` + last error). The first successful test also creates the shop's
+webhook subscriptions, so the `sync_webhook_subscriptions` step is only needed to repair them.
 
 ## API
 

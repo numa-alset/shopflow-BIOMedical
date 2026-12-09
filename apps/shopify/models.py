@@ -171,3 +171,40 @@ class ShopifyPrivacyRequest(models.Model):
 
     def __str__(self):
         return f"{self.kind} for {self.shop_domain} ({self.status})"
+
+
+class WebhookSubscription(models.Model):
+    """One Shopify webhook subscription a shop must have (V2-16).
+
+    Written by ``apps.shopify.services.webhook_subscriptions.sync_subscriptions``,
+    which compares Shopify with the required topics and repairs the difference.
+    """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        MISSING = "missing", "Missing"
+        ERROR = "error", "Error"
+
+    shop = models.ForeignKey(
+        "shops.Shop",
+        on_delete=models.CASCADE,
+        related_name="webhook_subscriptions",
+    )
+    # Shopify's GraphQL enum value, e.g. PRODUCTS_CREATE.
+    topic = models.CharField(max_length=100)
+    callback_url = models.URLField(max_length=500)
+    shopify_subscription_id = models.CharField(max_length=255, blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.MISSING)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["shop", "topic"]
+        constraints = [
+            models.UniqueConstraint(fields=["shop", "topic"], name="unique_shop_webhook_topic"),
+        ]
+
+    def __str__(self):
+        return f"{self.shop} {self.topic} ({self.status})"
