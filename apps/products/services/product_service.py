@@ -1,6 +1,7 @@
 from django.db import transaction
 
 from apps.audit import services as audit
+from apps.inventory.alerts import evaluate_stock_alerts
 from apps.products.models import ProductVariant
 
 
@@ -44,6 +45,8 @@ def update_variant_minimum_stock(
 
     variant.minimum_stock = minimum_stock
     variant.save(update_fields=["minimum_stock", "updated_at"])
+    # The variant is locked above; a new minimum can open or resolve an alert (V2-09).
+    evaluate_stock_alerts(variant)
 
     audit.record(
         audit.Action.MINIMUM_STOCK_CHANGED,

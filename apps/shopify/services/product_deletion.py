@@ -5,6 +5,7 @@ import logging
 from django.db import transaction
 from django.utils import timezone
 
+from apps.inventory.alerts import resolve_alerts_for_deleted_variants
 from apps.products.models import Product
 
 logger = logging.getLogger(__name__)
@@ -42,9 +43,12 @@ def soft_delete_product(shop, shopify_product_id, *, deleted_at=None):
     product.slug = freed_slug(product)
     product.save(update_fields=["is_deleted", "deleted_at", "slug", "updated_at"])
 
-    variants_deleted = product.variants.alive().update(
+    alive_variants = product.variants.alive()
+    variant_ids = list(alive_variants.values_list("pk", flat=True))
+    variants_deleted = alive_variants.update(
         is_deleted=True, deleted_at=deleted_at, updated_at=deleted_at
     )
+    resolve_alerts_for_deleted_variants(variant_ids, now=deleted_at)
     logger.info(
         "Soft-deleted product %s and %s variant(s)", shopify_product_id, variants_deleted
     )

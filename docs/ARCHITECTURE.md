@@ -49,6 +49,26 @@ else:                          "normal"           # equal to minimum counts as n
 The same rule exists as a model property (for display) and as ORM filters in
 selectors/views (for `low-stock/` and `out-of-stock/` queries), and is tested in both places.
 
+### Low-stock alerts (V2-09)
+
+`apps/inventory/alerts.py` turns the rule into alerts with a lifecycle. Alerts are **opt-in**:
+only variants with a `minimum_stock` get them (an out-of-stock variant without a minimum is
+still shown as `out_of_stock`, but no alert is opened, so first syncs don't flood the inbox).
+
+- `evaluate_stock_alerts(variant)` runs inside `record_stock_change` and
+  `update_variant_minimum_stock`, with the variant row locked, in the same transaction. A
+  rolled-back or retried webhook therefore never leaves a second alert.
+- One `InventoryAlert` stays `active` while the variant is low; it is `resolved` when stock is
+  back at or above the minimum, when the minimum is removed, or when the variant is
+  soft-deleted. Low → out of stock resolves the low alert and opens an out-of-stock one.
+- A partial unique constraint allows one active alert per (variant, kind).
+- Notifications (V2-18) use the alert as an outbox: `pending_open_notifications()` /
+  `pending_resolution_notifications()` list what still needs a message, and
+  `mark_alert_notified(alert, resolution=False)` records it with a guarded update, so a
+  message is recorded at most once.
+- `manage.py refresh_stock_alerts --shop-id N | --all` opens alerts for variants that were
+  already low before alerts existed.
+
 ## Shopify integration
 
 **Auth.** Client-credentials grant per shop. The token and expiry are stored on the `Shop`,

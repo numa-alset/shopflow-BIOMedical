@@ -26,6 +26,7 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.common.redaction import redact
+from apps.inventory.alerts import resolve_alerts_for_deleted_variants
 from apps.inventory.models import InventoryMovement, ReconciliationRun
 from apps.inventory.services import record_stock_change
 from apps.products.models import Product, ProductVariant
@@ -153,12 +154,16 @@ def _soft_delete_missing(run, shop, seen_variants, seen_products):
             run.variants_soft_deleted += result["variants_deleted"]
 
     now = timezone.now()
-    run.variants_soft_deleted += (
+    missing_variants = (
         ProductVariant.objects.alive()
         .filter(shop=shop, **untouched)
         .exclude(shopify_variant_id__in=seen_variants)
-        .update(is_deleted=True, deleted_at=now, updated_at=now)
     )
+    variant_ids = list(missing_variants.values_list("pk", flat=True))
+    run.variants_soft_deleted += missing_variants.update(
+        is_deleted=True, deleted_at=now, updated_at=now
+    )
+    resolve_alerts_for_deleted_variants(variant_ids, now=now)
 
 
 def _attention_reason(run):

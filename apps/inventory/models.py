@@ -129,3 +129,66 @@ class ReconciliationRun(models.Model):
 
     def __str__(self):
         return f"{self.shop} {self.started_at:%Y-%m-%d %H:%M} ({self.status})"
+
+
+class InventoryAlert(models.Model):
+    """A variant whose stock is below its minimum (V2-09).
+
+    Opened and resolved only by ``apps.inventory.alerts.evaluate_stock_alerts``,
+    which runs inside every stock change and every minimum-stock change. While
+    stock stays low the same alert stays open; it is resolved when stock is
+    back at or above the minimum.
+
+    Notifications (V2-18) work like an outbox: an alert with an empty
+    ``notified_at`` still needs its "opened" message, a resolved alert with an
+    empty ``resolution_notified_at`` its "resolved" message. The alert is
+    written in the same transaction as the stock change, so a retried webhook
+    can't open a second one.
+    """
+
+    class Kind(models.TextChoices):
+        LOW_STOCK = "low_stock", "Low stock"
+        OUT_OF_STOCK = "out_of_stock", "Out of stock"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        RESOLVED = "resolved", "Resolved"
+
+    shop = models.ForeignKey(
+        "shops.Shop",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="inventory_alerts",
+    )
+    variant = models.ForeignKey(
+        "products.ProductVariant",
+        on_delete=models.CASCADE,
+        related_name="inventory_alerts",
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    # ProductVariant.minimum_stock when the alert opened.
+    threshold = models.PositiveIntegerField()
+    quantity_at_trigger = models.IntegerField()
+    triggered_at = models.DateTimeField()
+    quantity_at_resolution = models.IntegerField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    notified_at = models.DateTimeField(null=True, blank=True)
+    resolution_notified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-triggered_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["variant", "kind"],
+                condition=models.Q(status="active"),
+                name="unique_active_alert_per_variant_kind",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["shop", "status", "triggered_at"], name="alert_shop_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.variant_id} ({self.status})"
