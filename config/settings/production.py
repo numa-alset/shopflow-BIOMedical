@@ -90,3 +90,7 @@ CSRF_TRUSTED_ORIGINS = [
 # One JSON object per log line in production (V2-17); override with DJANGO_LOG_FORMAT.
 LOG_FORMAT = os.getenv("DJANGO_LOG_FORMAT", "json").strip().lower()
 LOGGING = build_logging(LOG_FORMAT, LOG_LEVEL)
+
+SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "production").strip()
+
+configure_sentry()

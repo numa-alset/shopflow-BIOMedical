@@ -30,3 +30,5 @@ else:
     }
 
 DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() in {"1", "true", "yes"}
+
+configure_sentry()

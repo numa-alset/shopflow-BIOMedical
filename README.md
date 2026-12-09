@@ -107,6 +107,10 @@ A local `.env` is loaded automatically. See [`.env.example`](.env.example).
 | `DJANGO_SECURE_HSTS_PRELOAD` | — | `false` (opt-in) |
 | `DJANGO_LOG_FORMAT` | `console` (dev), `json` (prod) | `json` for log collectors |
 | `DJANGO_LOG_LEVEL` | `INFO` | |
+| `SENTRY_DSN` | — (Sentry off) | your project DSN; verify with `python manage.py sentry_test` |
+| `SENTRY_ENVIRONMENT` | `development` / `production` | |
+| `SENTRY_RELEASE` (or `GIT_SHA`) | — | commit SHA, set at build time |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0` (no tracing) | e.g. `0.1` once tracing is wanted (V2-21) |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | — | admin origin(s) |
 
 Production settings refuse to start if a required value is missing.
