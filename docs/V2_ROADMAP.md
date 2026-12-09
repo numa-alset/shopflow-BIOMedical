@@ -28,6 +28,7 @@ recommended order for the rest.
 | V2-29 Customer data privacy and compliance webhooks | In review | `docs/PRIVACY.md`, retention command, data request export, customer and shop redaction |
 | V2-27 Docker, gunicorn, health checks | In review | multi-stage non-root image, compose with release step, `/healthz` `/readyz`, WhiteNoise, CI image smoke test |
 | V2-20 Audit trail | In review | `AuditLog` + `audit.record()`; shop test/disconnect, memberships, minimum stock, manual sync, replay; secrets masked; read-only admin |
+| V2-16 Webhook subscriptions | In review | `WebhookSubscription` + `sync_subscriptions` (create/fix URL/delete stale), on connect + command, `app/uninstalled`. **Left for V2-14:** daily Beat job calling `sync_all_shops()` |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)
@@ -89,5 +90,5 @@ Batches run top to bottom; tasks inside a batch are listed in working order.
 - Inventory is stored as one total per variant, not per location (V2-07 reads the total from Shopify).
 - Products deleted in Shopify while a `products/delete` webhook was missed stay alive locally until reconciliation (V2-23).
 - Webhook HMAC uses the single app secret, which assumes one Shopify app for all shops (accepted in ADR 0001).
-- Unknown-shop webhooks return 404, so Shopify retries them; consider 200 + log once shops can be uninstalled.
+- Unknown or uninstalled-shop webhooks return 404, so Shopify retries them for a while; consider 200 + log.
 - JWTs are in `sessionStorage`; for a public deployment prefer httpOnly cookies.

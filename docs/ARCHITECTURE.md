@@ -125,6 +125,23 @@ is set, with `environment` and `release` (`SENTRY_RELEASE` or `GIT_SHA`).
 - `python manage.py sentry_test` sends a test error to check the setup.
 - Tracing is off (`SENTRY_TRACES_SAMPLE_RATE=0`) until V2-21.
 
+**Webhook subscriptions** (V2-16, `apps/shopify/services/webhook_subscriptions.py`):
+
+- `REQUIRED_WEBHOOK_TOPICS` (in `constants.py`) is the one list of topics every shop needs:
+  products create/update/delete, inventory levels, orders create, and `APP_UNINSTALLED`.
+  No GDPR compliance topics: ADR 0001 keeps client credentials for our own stores.
+- `sync_subscriptions(shop)` lists Shopify's subscriptions (paginated) and repairs the
+  difference: creates missing topics, updates a wrong callback URL in place, deletes duplicates
+  and topics we don't need. Each topic is stored in `WebhookSubscription` (`active` / `missing` /
+  `error`, last synced, last error); one failing topic doesn't stop the rest. Every run is audited.
+- It runs when a shop first becomes `connected` (best effort, after the connection test),
+  on demand with `manage.py sync_webhook_subscriptions --shop-id N | --all`, and daily through
+  `sync_all_shops()` once Celery Beat exists (V2-14). `register_shopify_webhooks` is an alias.
+- `app/uninstalled` makes the shop inactive and disconnected (token cleared), marks its
+  subscriptions `missing` and is audited. The receiver then answers 404 for that shop, and its
+  queued events fail as non-retryable. Reactivate the shop in the admin and test the
+  connection to reconnect; that also recreates the subscriptions.
+
 **Webhooks: receive fast, process later.**
 
 ```text
@@ -295,8 +312,10 @@ Keys that look like credentials (`token`, `secret`, `password`, `api_key`, …) 
 | `catalog.sync` | `run_manual_sync` (`sync_shopify_products`) |
 | `webhook_event.replayed` | `webhook_events.requeue` (admin, `replay_webhook_events`) |
 
-Subscription sync, reconciliation and notification routing add their own actions as they land
-(V2-16, V2-23, V2-18).
+| `webhook_subscriptions.synced` | `sync_subscriptions` (connect, command) |
+| `shop.uninstalled` | `uninstall_shop` (`app/uninstalled` webhook) |
+
+Reconciliation and notification routing add their own actions as they land (V2-23, V2-18).
 
 ## Frontend
 

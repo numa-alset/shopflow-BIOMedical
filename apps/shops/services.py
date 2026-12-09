@@ -47,7 +47,25 @@ def check_shop_connection(shop, client=None, *, actor=None):
 
     _record_status(shop, Shop.ShopifyConnectionStatus.CONNECTED, "")
     _audit_connection_test(shop, actor, before, succeeded=True)
+    if before["connection_status"] != Shop.ShopifyConnectionStatus.CONNECTED:
+        _sync_subscriptions_on_connect(shop, client, actor)
     return shopify_shop
+
+
+def _sync_subscriptions_on_connect(shop, client, actor):
+    """A shop that just became connected gets its webhook subscriptions (V2-16).
+
+    Best effort: the connection itself worked, so a failure here is logged and
+    left to the next sync (command, API or the daily job).
+    """
+    from apps.shopify.services.webhook_subscriptions import sync_subscriptions
+
+    try:
+        sync_subscriptions(shop, client=client, actor=actor)
+    except ImproperlyConfigured as error:
+        logger.warning("Webhook subscriptions not synced for shop %s: %s", shop.pk, error)
+    except Exception:
+        logger.exception("Webhook subscription sync failed for shop %s", shop.pk)
 
 
 def _audit_connection_test(shop, actor, before, *, succeeded):
@@ -88,6 +106,45 @@ def disconnect_shop(shop, *, actor=None):
         after=_connection_state(shop),
     )
     logger.info("Shop disconnected from Shopify: shop=%s", shop.domain)
+    return shop
+
+
+@transaction.atomic
+def uninstall_shop(shop):
+    """``app/uninstalled``: the shop removed our app (V2-16).
+
+    The shop becomes inactive and disconnected, so the receiver rejects its new
+    webhooks and the worker stops processing its queued ones. Synced data is
+    kept. Reactivate it in the admin and test the connection to reconnect.
+    """
+    from apps.shopify.services.webhook_subscriptions import mark_uninstalled
+
+    shop = Shop.objects.select_for_update().get(pk=shop.pk)
+    before = {"is_active": shop.is_active, **_connection_state(shop)}
+    shop.is_active = False
+    shop.shopify_access_token = ""
+    shop.shopify_token_expires_at = None
+    shop.shopify_connection_status = Shop.ShopifyConnectionStatus.DISCONNECTED
+    shop.shopify_last_error = "App uninstalled in Shopify."
+    shop.save(
+        update_fields=[
+            "is_active",
+            "shopify_access_token",
+            "shopify_token_expires_at",
+            "shopify_connection_status",
+            "shopify_last_error",
+            "updated_at",
+        ]
+    )
+    mark_uninstalled(shop)
+    audit.record(
+        audit.Action.SHOP_UNINSTALLED,
+        shop=shop,
+        entity=shop,
+        before=before,
+        after={"is_active": shop.is_active, **_connection_state(shop)},
+    )
+    logger.warning("Shopify app uninstalled: shop=%s is now inactive", shop.domain)
     return shop
 
 

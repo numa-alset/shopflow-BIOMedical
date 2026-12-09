@@ -1,6 +1,11 @@
 from django.contrib import admin, messages
 
-from apps.shopify.models import ShopifyPrivacyRequest, ShopifyWebhookEvent, WebhookEventStatus
+from apps.shopify.models import (
+    ShopifyPrivacyRequest,
+    ShopifyWebhookEvent,
+    WebhookEventStatus,
+    WebhookSubscription,
+)
 from apps.shopify.services import webhook_events
 from apps.shopify.services.webhook_events import StaleEventState
 
@@ -86,6 +91,25 @@ class ShopifyPrivacyRequestAdmin(admin.ModelAdmin):
     list_filter = ("kind", "status")
     search_fields = ("shop_domain", "shopify_customer_id", "shopify_request_id")
     date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(WebhookSubscription)
+class WebhookSubscriptionAdmin(admin.ModelAdmin):
+    """Read-only: rows are written by sync_subscriptions (V2-16)."""
+
+    list_display = ("shop", "topic", "status", "last_synced_at", "callback_url")
+    list_filter = ("status", "topic", "shop")
+    search_fields = ("shop__domain", "topic", "shopify_subscription_id", "last_error")
+    list_select_related = ("shop",)
 
     def has_add_permission(self, request):
         return False
