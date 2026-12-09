@@ -59,6 +59,8 @@ MIDDLEWARE = [
     "apps.common.health.HealthCheckMiddleware",
     # So every later middleware and view logs with the request ID.
     "apps.common.middleware.RequestIdMiddleware",
+    # Client IP and request ID for audit entries (V2-20).
+    "apps.audit.context.AuditContextMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Serves collected static files (admin) from the app server (V2-27).
     "whitenoise.middleware.WhiteNoiseMiddleware",

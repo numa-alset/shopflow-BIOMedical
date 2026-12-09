@@ -17,6 +17,9 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Audit trail (V2-20): append-only `AuditLog` written by services for shop connection tests,
+  disconnects, membership changes, minimum-stock changes, manual catalog syncs and webhook
+  replays. Secrets are masked; the admin is read-only.
 - Shop connection health (`error` status, last checked, last error) and `POST /api/shopify/disconnect/`.
 - `seed_demo_data` management command.
 - Production HSTS, proxy SSL header, CSRF trusted origins settings.

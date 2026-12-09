@@ -207,7 +207,9 @@ apps/
   products/   Product, ProductVariant, stock status, selectors, minimum-stock service
   orders/     Order, OrderItem (with SKU/title/price snapshots)
   shopify/    API client, sync services, webhook receiver/handlers, management commands
-  audit/ events/ inventory/ notifications/   placeholders for planned V2 work
+  audit/      append-only audit trail of sensitive actions (V2-20)
+  inventory/  stock movement history and the single stock writer
+  events/ notifications/   placeholders for planned V2 work
 config/       settings (base/development/production), urls, pagination
 frontend/     React + Vite dashboard
 docs/         architecture and roadmap

@@ -141,7 +141,7 @@ class ShopifyConnectionTestView(APIView):
 
     def post(self, request):
         try:
-            shop = check_shop_connection(request.shop)
+            shop = check_shop_connection(request.shop, actor=request.user)
         except ImproperlyConfigured:
             return Response(
                 {"connected": False, "error": "Shopify integration is not configured."},
@@ -162,5 +162,5 @@ class ShopifyDisconnectView(APIView):
     permission_classes = [ShopWritePermission]
 
     def post(self, request):
-        disconnect_shop(request.shop)
+        disconnect_shop(request.shop, actor=request.user)
         return Response({"connected": False})

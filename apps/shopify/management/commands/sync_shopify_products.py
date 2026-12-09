@@ -3,7 +3,7 @@
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.shopify.services.product_sync import sync_products
+from apps.shopify.services.product_sync import run_manual_sync
 from apps.shops.models import Shop
 
 
@@ -32,7 +32,7 @@ class Command(BaseCommand):
         )
 
         try:
-            result = sync_products(shop=shop)
+            result = run_manual_sync(shop)
 
             if not result.get("success"):
                 raise CommandError("Shopify synchronization failed.")
