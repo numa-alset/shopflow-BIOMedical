@@ -28,8 +28,8 @@ docs/
 ├── architecture/
 │   ├── overview.md               C4 context, containers, components, pipeline, deployment
 │   ├── data-model.md             ER diagram, UML class diagram, constraints, deletion rules
-│   ├── sequences.md              13 UML sequence diagrams
-│   └── state-machines.md         8 UML state diagrams
+│   ├── sequences.md              14 UML sequence diagrams
+│   └── state-machines.md         9 UML state diagrams
 ├── guides/
 │   ├── local-development.md      modes A (quick) / B (full) / C (docker), Shopify, commands
 │   ├── testing.md                suite, PostgreSQL, CI checks, manual scenarios

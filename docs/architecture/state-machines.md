@@ -137,3 +137,17 @@ stateDiagram-v2
     [*] --> refused : shop/redact while the shop is active
     completed --> completed : export cleared after<br/>PRIVACY_EXPORT_RETENTION_DAYS (30)
 ```
+
+## Notification (`Notification.status`, V2-18)
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending : notify() in the caller's transaction<br/>(unique channel + dedupe_key)
+    pending --> pending : claimed (attempts += 1, lease)<br/>retryable error → next_attempt_at = backoff
+    pending --> sent : notifier.send() OK
+    pending --> failed : permanent error (Slack 4xx, bad token)<br/>or attempts = NOTIFICATION_MAX_ATTEMPTS
+    pending --> skipped : no e-mail recipients
+    failed --> pending : resend (admin action / API), audited
+    skipped --> pending : resend
+    sent --> [*]
+```

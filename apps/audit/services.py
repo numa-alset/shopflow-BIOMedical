@@ -51,6 +51,7 @@ class Action:
     SUBSCRIPTIONS_SYNCED = "webhook_subscriptions.synced"
     WEBHOOK_EVENT_REPLAYED = "webhook_event.replayed"
     NOTIFICATION_ROUTING_CHANGED = "notification_routing.changed"
+    NOTIFICATION_RESENT = "notification.resent"
 
 
 def _is_secret(key, value):

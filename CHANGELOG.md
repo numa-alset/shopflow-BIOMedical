@@ -19,6 +19,11 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Notifications (V2-18): `apps.notifications` with a `Notification` outbox and per-shop
+  `NotificationRoute`; Slack (incoming webhook or bot token) and e-mail (shop owners/admins)
+  adapters; async sending on the `notifications` queue with claim, backoff, max attempts and
+  a 60 s Beat collector; events for stock alerts, dead webhook events, connection errors,
+  uninstalls and reconciliation runs that need attention; resend and routing changes audited.
 - Celery Beat runs the GDPR customer data retention daily at 04:00 UTC
   (`shopify.apply_customer_data_retention`); no cron needed.
 - Documentation set (V2-35): `docs/README.md` index; architecture overview (C4 context, containers,

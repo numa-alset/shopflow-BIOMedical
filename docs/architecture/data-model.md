@@ -31,6 +31,8 @@ erDiagram
     PRODUCT_VARIANT ||--o{ INVENTORY_ALERT : "alerts"
     SHOP ||--o{ RECONCILIATION_RUN : "owns"
     USER |o--o{ RECONCILIATION_RUN : "triggered_by (SET_NULL)"
+    SHOP ||--o{ NOTIFICATION : "outbox"
+    SHOP ||--o{ NOTIFICATION_ROUTE : "routing overrides"
     USER |o--o{ AUDIT_LOG : "actor (SET_NULL)"
     SHOP |o--o{ AUDIT_LOG : "SET_NULL"
 
@@ -179,6 +181,31 @@ erDiagram
         int variants_soft_deleted
         string attention_reason
         datetime notified_at
+    }
+    NOTIFICATION {
+        int id PK
+        int shop_id FK
+        string event_type
+        string severity "info|warning|critical"
+        string channel "slack|email"
+        string title
+        text body
+        string status "pending|sent|failed|skipped"
+        int attempts
+        datetime next_attempt_at
+        datetime sent_at
+        text last_error "redacted"
+        string dedupe_key "unique per channel"
+        json recipients
+        json context
+    }
+    NOTIFICATION_ROUTE {
+        int id PK
+        int shop_id FK
+        string event_type UK "with shop"
+        bool slack_enabled
+        bool email_enabled
+        string email_min_severity
     }
     AUDIT_LOG {
         int id PK
@@ -366,6 +393,8 @@ classDiagram
 | `InventoryMovement` | index `(shop, variant, created_at)` | history per variant |
 | `InventoryAlert` | partial unique `(variant, kind) WHERE status='active'`; index `(shop, status, triggered_at)` | at most one open alert per kind |
 | `ReconciliationRun` | index `(shop, started_at)` | latest runs, failure streak |
+| `Notification` | unique `(channel, dedupe_key)`; index `(status, next_attempt_at)`, `(shop, created_at)` | each fact once per channel; fast sweeper query |
+| `NotificationRoute` | unique `(shop, event_type)` | one override per event type |
 | `AuditLog` | index `(shop, created_at)`, `(entity_type, entity_id)` | "what happened in this shop / to this entity" |
 
 Several unique constraints have a twin for `shop IS NULL` rows; those exist only because

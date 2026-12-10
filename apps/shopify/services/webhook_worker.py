@@ -18,6 +18,7 @@ import sentry_sdk
 from django.db import transaction
 
 from apps.common.log_context import bind_log_context
+from apps.notifications.services import notify_webhook_dead
 from apps.shopify.models import WebhookEventStatus
 from apps.shopify.services import retry_policy, webhook_events
 from apps.shopify.services.webhook_dispatch import enqueue_event
@@ -73,6 +74,7 @@ def record_failure(event, error, started):
     if not retry_policy.is_retryable(error):
         webhook_events.mark_dead(event, error=error)
         sentry_sdk.capture_exception(error)
+        notify_webhook_dead(event)
         logger.error(
             "Webhook event failed permanently, moved to dead",
             extra={"outcome": DEAD, **timing},
@@ -82,6 +84,7 @@ def record_failure(event, error, started):
     if retry_policy.attempts_exhausted(event.attempts):
         webhook_events.mark_dead(event, error=error)
         sentry_sdk.capture_exception(error)
+        notify_webhook_dead(event)
         logger.error(
             "Webhook event out of attempts, moved to dead",
             extra={"outcome": DEAD, **timing},

@@ -40,3 +40,6 @@ configure_sentry()
 if sys.argv[1:2] == ["test"]:
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True
+
+# Mails are printed to the console unless DJANGO_EMAIL_BACKEND says otherwise (V2-18).
+EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
