@@ -38,10 +38,11 @@ Ordered by batch, in the order they were built.
 | [V2-09](V2-09.md) | Build low-stock alert lifecycle | b7 ops | #21 |
 | [V2-18](V2-18.md) | Build notification adapters (Slack + admin email) | b7 ops | branch |
 | [V2-19](V2-19.md) | Build management APIs (events, notifications, subscriptions, alerts) | b7 ops | branch |
+| [V2-36](V2-36.md) | Frontend management dashboard | b8 frontend | branch |
 | [V2-21](V2-21.md) | Add monitoring, metrics, and tracing | b7 ops | branch |
 | V2-35 | Developer docs and runbooks (this documentation) | b7 ops | #25 |
 
-25 tasks. Test suite: 71 tests at the start of V2 → **417** now.
+26 tasks. Test suite: 71 tests at the start of V2 → **417** now.
 
 ## Not done
 
@@ -53,7 +54,6 @@ Ordered by batch, in the order they were built.
 | V2-31 | Data retention and cleanup jobs | archived / V3 | GDPR retention already runs daily from Beat; purging old webhook events / logs is left |
 | V2-32 | Encryption key rotation for Shopify tokens | archived / V3 | losing/changing the key forces reconnects |
 | V2-33 | JWT rotation, blacklist, logout | archived / V3 | refresh tokens can't be revoked yet |
-| V2-36 | Frontend management dashboard | archived / V3 | after backend V2 |
 
 ## Timeline
 
@@ -67,5 +67,6 @@ flowchart LR
     b3 --> b6
     b6 --> b5["b5 async<br/>V2-16 · 23 · 09 · 14 · 15"]
     b5 --> b7["b7 ops<br/>V2-18 · 19 · 21 · 35"]
-    b7 --> rel["release v2.0.0"]
+    b7 --> b8["b8 frontend<br/>V2-36"]
+    b8 --> rel["release v2.0.0"]
 ```

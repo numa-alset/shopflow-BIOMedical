@@ -1,7 +1,11 @@
 # Management API
 
-One backend API to inspect and operate ShopFlow (V2-19). The frontend for it comes later
-(V2-36); until then use Swagger UI, curl or any HTTP client.
+One backend API to inspect and operate ShopFlow (V2-19). The dashboard's Operations pages
+(V2-36) are built on it; Swagger UI, curl or any HTTP client work too.
+
+The frontend's types are generated from this API's OpenAPI schema. After changing a
+serializer, run `npm run api:update` in `frontend/` and commit `openapi.yaml` and
+`src/api/schema.d.ts`; CI fails otherwise.
 
 - **Interactive docs:** `/api/docs/` (Swagger UI). **OpenAPI schema:** `/api/schema/`.
   In production both need a signed-in user.

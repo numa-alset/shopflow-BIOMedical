@@ -2,12 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useState, type FormE
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { Activity } from "lucide-react";
-import { AUTH_EXPIRED_EVENT, fetchShops, login, session } from "./api";
-import type { Shop } from "./types";
+import { AUTH_EXPIRED_EVENT, session } from "./api/client";
+import { fetchShops, login } from "./api/endpoints";
+import type { Shop } from "./api/types";
 
 interface AuthState {
   shops: Shop[];
   activeShop: Shop;
+  /** Owners and admins run write actions; staff members only read. */
+  canManage: boolean;
   selectShop: (id: number) => void;
   logout: () => void;
 }
@@ -73,7 +76,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!activeShop) return <div className="auth-screen"><span className="spinner" /></div>;
 
   return (
-    <AuthContext.Provider value={{ shops: shops.data, activeShop, selectShop, logout }}>
+    <AuthContext.Provider value={{ shops: shops.data, activeShop, canManage: activeShop.role !== "staff", selectShop, logout }}>
       {children}
     </AuthContext.Provider>
   );

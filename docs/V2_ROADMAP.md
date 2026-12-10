@@ -37,7 +37,8 @@ recommended order for the rest.
 | V2-18 Notifications (Slack + e-mail) | In review | `Notification` outbox + `NotificationRoute`, Slack (webhook/bot) and e-mail adapters, async sending with claim/backoff/max attempts, Beat collector for alert + reconciliation outboxes, dead events, connection errors, uninstall; resend + routing audited |
 | V2-19 Management APIs | In review | `/api/manage/`: events (filters, stats, dead view, replay single/bulk), notifications (resend, routing), subscriptions (health, sync), alerts + minimum stock, reconciliation (history, run now), shop status, audit log; role matrix; OpenAPI at `/api/schema/` + `/api/docs/` |
 | V2-21 Monitoring, metrics, tracing | In review | Prometheus `/metrics` (web) + worker endpoint, counters/histograms for webhooks, Shopify API, notifications, state gauges from DB/Redis (dead count, queue depth), OpenTelemetry (opt-in) with correlation IDs, Grafana dashboard + 8 alert rules, compose `monitoring` profile |
-| Everything else | V3 | V2-08, V2-22, V2-30, V2-31 (rest), V2-32, V2-33, V2-36 |
+| V2-36 Frontend management dashboard | In review | pages for webhook events (stats, filters, drawer, replay one/selected/all dead), stock alerts + inline minimum stock, notifications + routing rules, reconciliation (history, run now), shop connection + subscriptions (test, disconnect, sync), audit log; overview health row and nav badges; read-only for staff; OpenAPI-generated types with a CI contract check + build |
+| Everything else | V3 | V2-08, V2-22, V2-30, V2-31 (rest), V2-32, V2-33 |
 
 ## Staging review (batch 1)
 
@@ -91,7 +92,8 @@ Batches run top to bottom; tasks inside a batch are listed in working order.
 | **b5 async** *(Celery/Redis written by hand)* | V2-14 Celery + Redis + Beat · V2-15 async dispatch (DB row as outbox) · V2-16 webhook subscriptions + `app/uninstalled` · V2-23 reconciliation · V2-31 retention/cleanup | Needs the state machine from b2; Beat drives V2-16/23/31 |
 | **b6 security** | V2-32 encryption key rotation · V2-33 JWT rotation/blacklist/logout · V2-20 audit trail | V2-20 before V2-19 so management actions are audited |
 | **b7 ops** | V2-18 notifications (Slack + admin email) · V2-09 low-stock alerts · V2-19 management APIs · V2-21 metrics/tracing · V2-35 docs + runbooks | Features on top of everything above |
-| **later** | V2-36 frontend management dashboard · V2-08 minimum-stock metafield (archived; `ProductVariant.minimum_stock` stays local) | Frontend paused until backend V2 is done |
+| **b8 frontend** | V2-36 frontend management dashboard | Built on V2-19 once the backend V2 was done |
+| **later** | V2-08 minimum-stock metafield (archived; `ProductVariant.minimum_stock` stays local) | |
 
 ## Known limitations
 
