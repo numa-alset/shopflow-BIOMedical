@@ -19,8 +19,8 @@ removes them (V2-17, V2-28).
 
 ## Retention
 
-`python manage.py apply_customer_data_retention` (run daily; cron for now, Celery Beat once
-V2-14/V2-31 exist):
+`shopify.apply_customer_data_retention`, daily from Celery Beat at 04:00 UTC (by hand:
+`python manage.py apply_customer_data_retention [--dry-run]`):
 
 - Orders older than `CUSTOMER_DATA_RETENTION_DAYS` (default 365): `customer_email` is cleared
   and `customer_anonymized_at` is set. Totals and order lines stay.

@@ -61,7 +61,7 @@ flowchart TB
         release["release (one-off)<br/>manage.py migrate"]
         web["web<br/>gunicorn + Django REST<br/>/api, /admin, /healthz, /readyz"]
         worker["celery_worker<br/>queues: webhooks, sync,<br/>notifications, default"]
-        beat["celery_beat<br/>exactly ONE<br/>sweeper 60 s, reconcile 02:30,<br/>subscriptions 03:15 UTC"]
+        beat["celery_beat<br/>exactly ONE<br/>sweeper 60 s, reconcile 02:30,<br/>subscriptions 03:15, retention 04:00 UTC"]
     end
 
     spa["React + Vite SPA<br/>(frontend/)"]

@@ -19,6 +19,8 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Celery Beat runs the GDPR customer data retention daily at 04:00 UTC
+  (`shopify.apply_customer_data_retention`); no cron needed.
 - Documentation set (V2-35): `docs/README.md` index; architecture overview (C4 context, containers,
   components, deployment), ER + UML class diagrams, 13 sequence diagrams, 8 state machines;
   guides for local development, testing, deployment and configuration; one page per finished

@@ -188,16 +188,18 @@ curl https://erp.example.com/readyz      # {"status": "ok", "detail": "ok"}
    Dashboard / Partner Dashboard, all pointing at
    `https://erp.example.com/api/shopify/webhooks/`.
 
-### 4.7 Scheduled jobs outside Celery Beat
+### 4.7 Scheduled jobs
 
-Beat runs the sweeper (60 s), reconciliation (02:30 UTC) and the subscription sync
-(03:15 UTC). **Customer data retention is not in Beat yet** (V2-31), so add a cron entry on
-the VM:
+Celery Beat runs everything; no cron is needed for the application:
 
-```cron
-# /etc/cron.d/shopflow — daily GDPR retention at 04:00
-0 4 * * * deploy cd /srv/shopflow && docker compose exec -T web python manage.py apply_customer_data_retention >> /var/log/shopflow-retention.log 2>&1
-```
+| Job | When (UTC) | Task |
+| --- | --- | --- |
+| Webhook sweeper | every 60 s | `shopify.requeue_due_events` |
+| Inventory reconciliation | 02:30 | `shopify.reconcile_inventory_all` |
+| Webhook subscription sync | 03:15 | `shopify.sync_webhook_subscriptions_all` |
+| Customer data retention (GDPR) | 04:00 | `shopify.apply_customer_data_retention` |
+
+Run the retention by hand with `python manage.py apply_customer_data_retention --dry-run`.
 
 ### 4.8 Backups (until V2-30)
 

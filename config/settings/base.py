@@ -231,6 +231,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shopify.sync_webhook_subscriptions_all",
         "schedule": crontab(hour=3, minute=15),
     },
+    # GDPR retention (V2-29): anonymise customer data older than the retention period.
+    "customer-data-retention-daily": {
+        "task": "shopify.apply_customer_data_retention",
+        "schedule": crontab(hour=4, minute=0),
+    },
     # The database row is the outbox (V2-15): re-send what lost its message.
     "webhook-sweeper": {
         "task": "shopify.requeue_due_events",

@@ -1,5 +1,6 @@
 # python manage.py apply_customer_data_retention [--days 365] [--dry-run]
-# Run daily (cron now; Celery Beat once V2-14/V2-31 exist).
+# Runs daily from Celery Beat (04:00 UTC, shopify.apply_customer_data_retention);
+# the command is for manual and dry runs.
 from django.core.management.base import BaseCommand
 
 from apps.shopify.services.privacy import apply_retention
