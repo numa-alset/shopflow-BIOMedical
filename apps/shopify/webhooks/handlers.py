@@ -5,6 +5,7 @@ from django.db import transaction
 from apps.inventory.models import InventoryMovement
 from apps.products.models import Product
 from apps.shopify.constants import (
+    APP_UNINSTALLED_TOPIC,
     CUSTOMERS_DATA_REQUEST_TOPIC,
     CUSTOMERS_REDACT_TOPIC,
     INVENTORY_LEVELS_UPDATE_TOPIC,
@@ -90,6 +91,9 @@ def process_webhook_event(event):
         elif event.topic == ORDERS_CREATE_TOPIC:
             return handle_order_create(event)
 
+        elif event.topic == APP_UNINSTALLED_TOPIC:
+            return handle_app_uninstalled(event)
+
         else:
             raise NonRetryableWebhookError(
                 f"Unsupported Shopify webhook topic: {event.topic}"
@@ -107,6 +111,19 @@ def process_webhook_event(event):
             else NonRetryableWebhookError
         )
         raise error_class(f"Event {event.id} failed: {error}") from error
+
+
+def handle_app_uninstalled(event):
+    """app/uninstalled: deactivate and disconnect the shop (V2-16).
+
+    Its other queued events then fail as non-retryable (inactive shop) instead
+    of calling Shopify with a revoked token.
+    """
+    from apps.shops.services import uninstall_shop
+
+    shop = uninstall_shop(event.shop)
+    event.shop = shop
+    return {"action": "uninstalled", "shop": shop.pk}
 
 
 def handle_order_create(event):

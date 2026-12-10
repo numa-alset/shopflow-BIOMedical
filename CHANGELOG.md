@@ -9,6 +9,7 @@
 - Webhooks for shops stored without `.myshopify.com` were rejected with 404.
 
 ### Changed
+- `register_shopify_webhooks` is now a deprecated alias of `sync_webhook_subscriptions`.
 - Shop domains are normalized to `<store>.myshopify.com` (with data migration).
 - Token encryption key is independent of `DJANGO_SECRET_KEY` and required in production.
 - Product endpoints are read-only.
@@ -17,6 +18,15 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Low-stock alerts (V2-09): `InventoryAlert` opens and resolves with every stock and
+  minimum-stock change (opt-in via `minimum_stock`), one active per variant and kind;
+  notification outbox helpers for V2-18; `manage.py refresh_stock_alerts`.
+- Inventory reconciliation (V2-23): `reconcile_inventory` compares stock with Shopify, fixes
+  drift through the stock history, soft-deletes what Shopify no longer has, stores a
+  `ReconciliationRun`; `manage.py reconcile_inventory`.
+- Webhook subscription management (V2-16): `WebhookSubscription`, `sync_subscriptions`
+  (creates missing, fixes wrong URLs, deletes stale), runs on first connect and via
+  `sync_webhook_subscriptions`; `app/uninstalled` deactivates and disconnects the shop.
 - Audit trail (V2-20): append-only `AuditLog` written by services for shop connection tests,
   disconnects, membership changes, minimum-stock changes, manual catalog syncs and webhook
   replays. Secrets are masked; the admin is read-only.

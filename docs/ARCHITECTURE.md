@@ -49,6 +49,26 @@ else:                          "normal"           # equal to minimum counts as n
 The same rule exists as a model property (for display) and as ORM filters in
 selectors/views (for `low-stock/` and `out-of-stock/` queries), and is tested in both places.
 
+### Low-stock alerts (V2-09)
+
+`apps/inventory/alerts.py` turns the rule into alerts with a lifecycle. Alerts are **opt-in**:
+only variants with a `minimum_stock` get them (an out-of-stock variant without a minimum is
+still shown as `out_of_stock`, but no alert is opened, so first syncs don't flood the inbox).
+
+- `evaluate_stock_alerts(variant)` runs inside `record_stock_change` and
+  `update_variant_minimum_stock`, with the variant row locked, in the same transaction. A
+  rolled-back or retried webhook therefore never leaves a second alert.
+- One `InventoryAlert` stays `active` while the variant is low; it is `resolved` when stock is
+  back at or above the minimum, when the minimum is removed, or when the variant is
+  soft-deleted. Low → out of stock resolves the low alert and opens an out-of-stock one.
+- A partial unique constraint allows one active alert per (variant, kind).
+- Notifications (V2-18) use the alert as an outbox: `pending_open_notifications()` /
+  `pending_resolution_notifications()` list what still needs a message, and
+  `mark_alert_notified(alert, resolution=False)` records it with a guarded update, so a
+  message is recorded at most once.
+- `manage.py refresh_stock_alerts --shop-id N | --all` opens alerts for variants that were
+  already low before alerts existed.
+
 ## Shopify integration
 
 **Auth.** Client-credentials grant per shop. The token and expiry are stored on the `Shop`,
@@ -124,6 +144,23 @@ is set, with `environment` and `release` (`SENTRY_RELEASE` or `GIT_SHA`).
 - Every request sets the `request_id` tag, which links an issue to its log lines.
 - `python manage.py sentry_test` sends a test error to check the setup.
 - Tracing is off (`SENTRY_TRACES_SAMPLE_RATE=0`) until V2-21.
+
+**Webhook subscriptions** (V2-16, `apps/shopify/services/webhook_subscriptions.py`):
+
+- `REQUIRED_WEBHOOK_TOPICS` (in `constants.py`) is the one list of topics every shop needs:
+  products create/update/delete, inventory levels, orders create, and `APP_UNINSTALLED`.
+  No GDPR compliance topics: ADR 0001 keeps client credentials for our own stores.
+- `sync_subscriptions(shop)` lists Shopify's subscriptions (paginated) and repairs the
+  difference: creates missing topics, updates a wrong callback URL in place, deletes duplicates
+  and topics we don't need. Each topic is stored in `WebhookSubscription` (`active` / `missing` /
+  `error`, last synced, last error); one failing topic doesn't stop the rest. Every run is audited.
+- It runs when a shop first becomes `connected` (best effort, after the connection test),
+  on demand with `manage.py sync_webhook_subscriptions --shop-id N | --all`, and daily through
+  `sync_all_shops()` once Celery Beat exists (V2-14). `register_shopify_webhooks` is an alias.
+- `app/uninstalled` makes the shop inactive and disconnected (token cleared), marks its
+  subscriptions `missing` and is audited. The receiver then answers 404 for that shop, and its
+  queued events fail as non-retryable. Reactivate the shop in the admin and test the
+  connection to reconnect; that also recreates the subscriptions.
 
 **Webhooks: receive fast, process later.**
 
@@ -248,6 +285,20 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
   recorded as `0 → n`. Movements are append-only (model `save`/`delete` refuse changes,
   admin is read-only). The event link is `SET_NULL`, so purging old webhook events keeps
   the history. Index: `(shop, variant, created_at)`.
+- **Reconciliation** (V2-23, `apps/shopify/services/reconciliation.py`): repairs what webhooks
+  missed. `reconcile_inventory(shop)` pages through all Shopify variants (`productVariants`,
+  100 per page; the client handles throttling) and compares each total with ours. A difference
+  is fixed with `record_stock_change(source="reconciliation")`, unless the variant got a stock
+  movement after that page was read (a webhook was faster; ours is newer). Only after a complete
+  listing are products and variants Shopify no longer lists soft-deleted, and only rows that
+  existed and were untouched since the run started. A failure halfway keeps the fixes made so
+  far and deletes nothing; an empty listing deletes nothing either. Each run is a
+  `ReconciliationRun` (checked, fixed, failed, skipped, unknown, soft-deleted, duration, error).
+  A run gets an `attention_reason` when it fixes `RECONCILIATION_ALERT_FIX_THRESHOLD` (25)
+  variants or more, or ends a streak of `RECONCILIATION_ALERT_FAILURE_STREAK` (3) failures;
+  V2-18 notifies on those and sets `notified_at`. Manual runs
+  (`manage.py reconcile_inventory --shop-id N | --all`) are audited. The nightly job
+  (`reconcile_all_shops`, active connected shops) is wired to Celery Beat in V2-14.
 - **Order lines** keep `sku_snapshot`, `product_title_snapshot`, and `unit_price` so history
   stays correct if the product is renamed or deleted. The variant FK is `SET_NULL`.
 - **Minimum stock** updates use `select_for_update`.
@@ -295,8 +346,11 @@ Keys that look like credentials (`token`, `secret`, `password`, `api_key`, …) 
 | `catalog.sync` | `run_manual_sync` (`sync_shopify_products`) |
 | `webhook_event.replayed` | `webhook_events.requeue` (admin, `replay_webhook_events`) |
 
-Subscription sync, reconciliation and notification routing add their own actions as they land
-(V2-16, V2-23, V2-18).
+| `webhook_subscriptions.synced` | `sync_subscriptions` (connect, command) |
+| `shop.uninstalled` | `uninstall_shop` (`app/uninstalled` webhook) |
+| `inventory.reconciliation_run` | `reconcile_inventory` (manual runs only) |
+
+Notification routing adds its action with V2-18.
 
 ## Frontend
 

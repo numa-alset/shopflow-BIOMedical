@@ -4,6 +4,7 @@ import logging
 
 from django.db import transaction
 
+from apps.inventory.alerts import evaluate_stock_alerts
 from apps.inventory.models import InventoryMovement
 from apps.products.models import ProductVariant
 
@@ -45,4 +46,7 @@ def record_stock_change(variant, new_quantity, *, source, webhook_event=None):
     logger.info(
         "Stock change variant=%s %s → %s (%s)", locked.pk, previous, new_quantity, source
     )
+    # Same transaction, variant still locked: an alert opens or resolves with the
+    # change and rolls back with it (V2-09).
+    evaluate_stock_alerts(locked)
     return movement
