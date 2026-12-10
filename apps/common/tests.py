@@ -166,7 +166,7 @@ class RequestIdMiddlewareTests(SimpleTestCase):
 
 
 class WorkerLogContextTests(TestCase):
-    WORKER = "apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event"
+    WORKER = "apps.shopify.services.webhook_worker.process_webhook_event"
 
     def setUp(self):
         self.shop = Shop.objects.create(name="S", domain="logs.myshopify.com")

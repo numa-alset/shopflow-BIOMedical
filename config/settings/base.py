@@ -193,6 +193,12 @@ CELERY_TASK_TIME_LIMIT = int(os.getenv("CELERY_TASK_TIME_LIMIT", "300"))
 # with acks_late, Redis hands a delayed task out again and it runs twice.
 CELERY_BROKER_TRANSPORT_OPTIONS = {
     "visibility_timeout": int(os.getenv("CELERY_BROKER_VISIBILITY_TIMEOUT", "7200")),
+    # The webhook receiver publishes inside the request (V2-15). With Redis down, kombu
+    # would retry the connection for ~6 s, close to Shopify's 5 s delivery timeout. Fail at
+    # once instead: the row is saved and the sweeper re-sends. Workers are unaffected: they
+    # reconnect with broker_connection_max_retries.
+    "max_retries": 0,
+    "socket_connect_timeout": 2,
 }
 # Leave the root logger alone so the structured logging below (V2-17) stays in place.
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
@@ -224,6 +230,11 @@ CELERY_BEAT_SCHEDULE = {
     "webhook-subscriptions-daily": {
         "task": "shopify.sync_webhook_subscriptions_all",
         "schedule": crontab(hour=3, minute=15),
+    },
+    # The database row is the outbox (V2-15): re-send what lost its message.
+    "webhook-sweeper": {
+        "task": "shopify.requeue_due_events",
+        "schedule": 60.0,
     },
 }
 # Development only: run tasks in-process without Redis (tests turn this on themselves).

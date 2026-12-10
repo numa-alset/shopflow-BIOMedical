@@ -197,7 +197,7 @@ class ProcessWebhooksCommandTests(WebhookEventTestMixin, TestCase):
     def run_worker(self):
         call_command("process_shopify_webhooks", stdout=StringIO())
 
-    @patch("apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event")
+    @patch("apps.shopify.services.webhook_worker.process_webhook_event")
     def test_successful_event_is_marked_succeeded(self, process):
         event = self.make_event()
 
@@ -208,7 +208,7 @@ class ProcessWebhooksCommandTests(WebhookEventTestMixin, TestCase):
         self.assertEqual(event.status, S.SUCCEEDED)
         self.assertEqual(event.attempts, 1)
 
-    @patch("apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event")
+    @patch("apps.shopify.services.webhook_worker.process_webhook_event")
     def test_failed_event_is_scheduled_for_retry_not_retried_immediately(self, process):
         process.side_effect = RuntimeError("Shopify is down")
         event = self.make_event()
@@ -224,7 +224,7 @@ class ProcessWebhooksCommandTests(WebhookEventTestMixin, TestCase):
         # First retry waits between half and the full base delay (jitter).
         self.assertGreaterEqual(event.next_attempt_at, before + timedelta(seconds=60))
 
-    @patch("apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event")
+    @patch("apps.shopify.services.webhook_worker.process_webhook_event")
     def test_finished_events_are_not_processed_again(self, process):
         self.make_event(status=S.SUCCEEDED)
         self.make_event(status=S.DEAD)

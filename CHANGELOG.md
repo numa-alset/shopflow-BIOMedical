@@ -9,6 +9,7 @@
 - Webhooks for shops stored without `.myshopify.com` were rejected with 404.
 
 ### Changed
+- `process_shopify_webhooks` is a fallback now; Docker Compose no longer runs it.
 - `register_shopify_webhooks` is now a deprecated alias of `sync_webhook_subscriptions`.
 - Shop domains are normalized to `<store>.myshopify.com` (with data migration).
 - Token encryption key is independent of `DJANGO_SECRET_KEY` and required in production.
@@ -18,6 +19,9 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Asynchronous webhook processing (V2-15): the receiver sends a Celery message after commit;
+  the task claims the event first, so duplicates are harmless; retries are scheduled for V2-13's
+  `next_attempt_at`; a sweeper re-sends lost messages every minute.
 - Celery with Redis (V2-14): queues `webhooks`, `sync`, `notifications`, `default`;
   at-least-once settings; Beat runs inventory reconciliation (02:30 UTC, one task per shop) and
   the webhook subscription sync (03:15 UTC); `redis`, `celery_worker` and `celery_beat` in

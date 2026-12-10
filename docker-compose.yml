@@ -60,16 +60,8 @@ services:
       redis:
         condition: service_healthy
 
-  worker:
-    <<: *app
-    command: ["python", "manage.py", "process_shopify_webhooks", "--watch"]
-    healthcheck:
-      disable: true
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  # Celery worker for every queue. Scale it, or split queues across workers with -Q.
+  # Celery worker for every queue, webhook processing included (V2-15). Scale it, or split
+  # queues across workers with -Q. Fallback without Celery: process_shopify_webhooks --watch.
   celery_worker:
     <<: *app
     command:

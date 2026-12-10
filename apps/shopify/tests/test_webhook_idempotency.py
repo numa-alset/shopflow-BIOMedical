@@ -20,7 +20,7 @@ from apps.shopify.webhooks.handlers import process_webhook_event
 from apps.shops.models import Shop
 
 S = WebhookEventStatus
-WORKER = "apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event"
+WORKER = "apps.shopify.services.webhook_worker.process_webhook_event"
 
 
 class EventFactoryMixin:
