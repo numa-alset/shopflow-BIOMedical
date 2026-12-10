@@ -1,0 +1,99 @@
+"""Run one claimed webhook event (V2-15).
+
+Shared by the Celery task (``shopify.process_webhook_event``) and the fallback
+``process_shopify_webhooks`` command, so an event is processed the same way
+whichever path picked it up.
+
+The event must already be claimed (status ``processing``, see
+``webhook_events.claim_event`` / ``claim_due_events``). Its handler writes and
+``succeeded`` commit together; on failure everything the handler wrote is
+rolled back and V2-13's retry policy decides: ``retry`` or ``dead``.
+"""
+
+import logging
+import time
+
+import sentry_sdk
+from django.db import transaction
+
+from apps.common.log_context import bind_log_context
+from apps.shopify.models import WebhookEventStatus
+from apps.shopify.services import retry_policy, webhook_events
+from apps.shopify.webhooks.handlers import process_webhook_event
+
+logger = logging.getLogger(__name__)
+
+SUCCEEDED = "succeeded"
+RETRY = "retry"
+DEAD = "dead"
+
+
+def run_claimed_event(event):
+    """Process one claimed event. Returns "succeeded", "retry" or "dead"; never raises
+    for handler errors.
+
+    Every log line written while it runs (handlers and services included) carries the
+    event context (V2-17), and Sentry events are tagged with it (V2-28).
+    """
+    context = {
+        "event_id": event.pk,
+        "webhook_id": event.webhook_id,
+        "shop_id": event.shop_id,
+        "topic": event.topic,
+        "attempt": event.attempts,
+        "correlation_id": str(event.correlation_id),
+    }
+    started = time.monotonic()
+
+    with bind_log_context(**context), sentry_sdk.new_scope() as scope:
+        for key in ("event_id", "shop_id", "topic", "attempt"):
+            scope.set_tag(key, context[key])
+        scope.set_tag("correlation_id", context["correlation_id"])
+        try:
+            with transaction.atomic():
+                process_webhook_event(event)
+                webhook_events.mark_succeeded(event)
+        except Exception as error:
+            # Everything the handler wrote was rolled back; the event is still processing.
+            event.status = WebhookEventStatus.PROCESSING
+            return record_failure(event, error, started)
+
+        logger.info(
+            "Webhook event processed",
+            extra={"outcome": SUCCEEDED, "duration_ms": _elapsed_ms(started)},
+        )
+    return SUCCEEDED
+
+
+def record_failure(event, error, started):
+    """Apply V2-13's policy to a failed attempt. Returns "retry" or "dead"."""
+    timing = {"duration_ms": _elapsed_ms(started), "error_type": type(error).__name__}
+    if not retry_policy.is_retryable(error):
+        webhook_events.mark_dead(event, error=error)
+        sentry_sdk.capture_exception(error)
+        logger.error(
+            "Webhook event failed permanently, moved to dead",
+            extra={"outcome": DEAD, **timing},
+        )
+        return DEAD
+
+    if retry_policy.attempts_exhausted(event.attempts):
+        webhook_events.mark_dead(event, error=error)
+        sentry_sdk.capture_exception(error)
+        logger.error(
+            "Webhook event out of attempts, moved to dead",
+            extra={"outcome": DEAD, **timing},
+        )
+        return DEAD
+
+    retry_at = retry_policy.next_attempt_at(event.attempts)
+    webhook_events.mark_retry(event, error=error, retry_at=retry_at)
+    logger.warning(
+        "Webhook event failed, retry scheduled",
+        extra={"outcome": RETRY, "retry_at": retry_at.isoformat(), **timing},
+    )
+    return RETRY
+
+
+def _elapsed_ms(started):
+    return round((time.monotonic() - started) * 1000, 1)

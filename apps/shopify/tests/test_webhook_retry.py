@@ -23,7 +23,7 @@ from apps.shopify.webhooks.handlers import (
 from apps.shops.models import Shop
 
 S = WebhookEventStatus
-WORKER = "apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event"
+WORKER = "apps.shopify.services.webhook_worker.process_webhook_event"
 POLICY = dict(
     SHOPIFY_WEBHOOK_MAX_ATTEMPTS=5,
     SHOPIFY_WEBHOOK_RETRY_BASE_SECONDS=30,

@@ -12,7 +12,7 @@ from apps.common.sentry import DATA_COLLECTION, init_sentry, scrub_event
 from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus
 from apps.shops.models import Shop
 
-WORKER = "apps.shopify.management.commands.process_shopify_webhooks.process_webhook_event"
+WORKER = "apps.shopify.services.webhook_worker.process_webhook_event"
 
 
 class CapturingTransport(Transport):
