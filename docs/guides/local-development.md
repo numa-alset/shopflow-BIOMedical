@@ -56,6 +56,10 @@ Admin: http://127.0.0.1:8000/admin/ with your superuser. Useful pages: Shops, Sh
 Shopify webhook events (status filter, replay action), Inventory movements, Inventory alerts,
 Reconciliation runs, Audit log.
 
+API docs: http://127.0.0.1:8000/api/docs/ (Swagger UI). Click **Authorize** and paste
+`Bearer <access token>` from `POST /api/auth/login/`. Operator endpoints are under
+`/api/manage/` ([management API guide](management-api.md)).
+
 ### Send a test webhook
 
 `SHOPIFY_CLIENT_SECRET=whsec` in `.env.development` lets you sign webhooks yourself:

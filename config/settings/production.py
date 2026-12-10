@@ -116,3 +116,9 @@ DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "production").strip()
 
 configure_sentry()
+
+# The API description is for signed-in users only (V2-19).
+SPECTACULAR_SETTINGS = {
+    **SPECTACULAR_SETTINGS,  # noqa: F405
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+}

@@ -173,7 +173,8 @@ flowchart TB
 | Alerts | `apps/inventory/alerts.py` | alert lifecycle + notification outbox |
 | Audit | `apps/audit/services.py`, `context.py` | append-only audit log |
 | Cross-cutting | `apps/common/` | JSON logs, redaction, request IDs, Sentry, `/healthz` `/readyz` |
-| Placeholders | `apps/events/`, `apps/notifications/` | reserved for V2-18 / V2-19 |
+| Notifications | `apps/notifications/` | outbox, routing, Slack + e-mail adapters (V2-18) |
+| Management API | `apps/management/` | `/api/manage/…` operator endpoints + OpenAPI (V2-19) |
 
 ### Layer rules
 

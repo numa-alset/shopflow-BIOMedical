@@ -59,11 +59,16 @@ def reconcile_inventory_all():
 
 
 @shared_task(name="shopify.reconcile_inventory_shop", soft_time_limit=1700, time_limit=1800)
-def reconcile_inventory_shop(shop_id):
+def reconcile_inventory_shop(shop_id, trigger="scheduled", actor_id=None):
+    """One shop's reconciliation. ``trigger="manual"`` + ``actor_id`` for "run now" (V2-19)."""
+    from django.contrib.auth import get_user_model
+
     shop = Shop.objects.filter(pk=shop_id, is_active=True).first()
     if shop is None:
         return  # shop was uninstalled since the job was queued
-    reconcile_inventory(shop)  # stores a ReconciliationRun, never raises for Shopify errors
+    actor = get_user_model().objects.filter(pk=actor_id).first() if actor_id else None
+    # Stores a ReconciliationRun, never raises for Shopify errors; manual runs are audited.
+    reconcile_inventory(shop, trigger=trigger, actor=actor)
 
 
 @shared_task(name="shopify.apply_customer_data_retention")

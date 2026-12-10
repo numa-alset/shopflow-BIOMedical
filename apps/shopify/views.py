@@ -8,6 +8,8 @@ from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -145,6 +147,7 @@ class ShopifyConnectionTestView(APIView):
 
     permission_classes = [ShopWritePermission]
 
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         try:
             shop = check_shop_connection(request.shop, actor=request.user)
@@ -167,6 +170,7 @@ class ShopifyDisconnectView(APIView):
 
     permission_classes = [ShopWritePermission]
 
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         disconnect_shop(request.shop, actor=request.user)
         return Response({"connected": False})

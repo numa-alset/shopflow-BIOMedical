@@ -37,6 +37,7 @@ Ordered by batch, in the order they were built.
 | [V2-20](V2-20.md) | Add audit trail for sensitive operations | b6 security | #18 |
 | [V2-09](V2-09.md) | Build low-stock alert lifecycle | b7 ops | #21 |
 | [V2-18](V2-18.md) | Build notification adapters (Slack + admin email) | b7 ops | branch |
+| [V2-19](V2-19.md) | Build management APIs (events, notifications, subscriptions, alerts) | b7 ops | branch |
 | V2-35 | Developer docs and runbooks (this documentation) | b7 ops | #25 |
 
 25 tasks. Test suite: 71 tests at the start of V2 → **417** now.
@@ -45,7 +46,6 @@ Ordered by batch, in the order they were built.
 
 | Task | Title | Status | Notes |
 | --- | --- | --- | --- |
-| V2-19 | Management APIs (events, notifications, subscriptions, alerts) | to do | audit actions and selectors are ready to expose |
 | V2-21 | Monitoring, metrics and tracing | to do | `SENTRY_TRACES_SAMPLE_RATE`, request/correlation IDs in place |
 | V2-08 | Minimum-stock metafield in Shopify | archived / V3 | `ProductVariant.minimum_stock` stays local |
 | V2-22 | Order lifecycle sync (updated, cancelled, fulfilled) | archived / V3 | only `orders/create` today |

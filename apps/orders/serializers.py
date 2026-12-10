@@ -37,7 +37,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "subtotal",
         ]
 
-    def get_product_name(self, obj):
+    def get_product_name(self, obj) -> str:
         return obj.product_title_snapshot or (
             obj.variant.product.name if obj.variant_id else ""
         )

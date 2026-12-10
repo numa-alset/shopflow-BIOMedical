@@ -89,6 +89,15 @@ still shown as `out_of_stock`, but no alert is opened, so first syncs don't floo
   shop services report connection errors (once per day) and uninstalls. `safe_notify()` keeps
   any notification problem away from webhook processing.
 
+### Management API (V2-19)
+
+`apps/management` exposes `/api/manage/…` for operators and the future dashboard: webhook
+events (filters, stats, dead view, replay), notifications (resend, routing), subscriptions
+(health, sync), alerts and minimum stock, reconciliation (history, run now), shop status and
+the audit log. Views are thin wrappers over the same audited services the admin and commands
+use. Reads need shop membership, writes `owner`/`admin`. OpenAPI via drf-spectacular at
+`/api/schema/` (Swagger UI `/api/docs/`). Reference: [guides/management-api.md](guides/management-api.md).
+
 ## Shopify integration
 
 **Auth.** Client-credentials grant per shop. The token and expiry are stored on the `Shop`,
