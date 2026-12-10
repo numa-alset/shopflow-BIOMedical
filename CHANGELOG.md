@@ -22,6 +22,12 @@
 - Empty placeholder app `apps.events` (replaced by `apps.management`, V2-19).
 
 ### Added
+- Management dashboard (V2-36): Operations pages for webhook events (stats, filters, detail,
+  replay one / selected / all dead), stock alerts with inline minimum stock, notifications and
+  routing rules, reconciliation history and run now, shop connection with webhook
+  subscriptions (test, disconnect, sync) and the audit log; overview health row, navigation
+  badges, read-only mode for staff. API types generated from the OpenAPI schema; new CI job
+  checks the schema/types are current and builds the frontend.
 - Monitoring (V2-21): Prometheus metrics at `/metrics` (webhooks received/processed,
   processing time, Shopify requests/latency/throttling, notifications, plus state gauges for
   events, notifications and Celery queue depth) and a worker metrics endpoint; opt-in

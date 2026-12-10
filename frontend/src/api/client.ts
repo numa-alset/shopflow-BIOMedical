@@ -1,11 +1,12 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
-import type { InventoryVariant, Order, Paginated, Product, Shop, ShopifyConnection } from "./types";
+import type { Paginated } from "./types";
 
 const ACCESS_KEY = "shopflow.access";
 const REFRESH_KEY = "shopflow.refresh";
 const SHOP_KEY = "shopflow.shopId";
 
 // Tokens live in sessionStorage: they survive reloads but not a closed tab.
+// V2-33 (httpOnly refresh cookie) is planned for V3; until then this stays.
 export const session = {
   get access() { return sessionStorage.getItem(ACCESS_KEY); },
   get refresh() { return sessionStorage.getItem(REFRESH_KEY); },
@@ -69,33 +70,27 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   }
 });
 
-export async function login(username: string, password: string): Promise<void> {
-  const { data } = await api.post<{ access: string; refresh: string }>("/auth/login/", { username, password });
-  session.setTokens(data.access, data.refresh);
+export type QueryParams = Record<string, string | number | undefined>;
+
+/** Drops empty values so they don't reach the backend as `?status=`. */
+export function cleanParams(params: QueryParams): QueryParams {
+  return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined && value !== ""));
 }
 
-export async function fetchShops(): Promise<Shop[]> {
-  const { data } = await api.get<Shop[]>("/shops/");
+/** One page of a DRF list endpoint. */
+export async function fetchPage<T>(url: string, params: QueryParams = {}): Promise<Paginated<T>> {
+  const { data } = await api.get<Paginated<T>>(url, { params: cleanParams(params) });
   return data;
 }
 
-// The dashboard shows complete lists, so walk every page (max page size 200).
-async function fetchAll<T>(url: string): Promise<T[]> {
+/** Every page of a list endpoint (max page size 200). For small catalogs only. */
+export async function fetchAll<T>(url: string, params: QueryParams = {}): Promise<T[]> {
   const results: T[] = [];
   let page = 1;
   for (;;) {
-    const { data } = await api.get<Paginated<T>>(url, { params: { page, page_size: 200 } });
+    const data = await fetchPage<T>(url, { ...params, page, page_size: 200 });
     results.push(...data.results);
     if (!data.next) return results;
     page += 1;
   }
-}
-
-export const fetchProducts = () => fetchAll<Product>("/products/");
-export const fetchOrders = () => fetchAll<Order>("/orders/");
-export const fetchVariants = () => fetchAll<InventoryVariant>("/products/variants/");
-
-export async function testShopifyConnection(): Promise<ShopifyConnection> {
-  const { data } = await api.post<ShopifyConnection>("/shopify/test-connection/");
-  return data;
 }

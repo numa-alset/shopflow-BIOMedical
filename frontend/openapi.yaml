@@ -1,0 +1,2444 @@
+openapi: 3.0.3
+info:
+  title: ShopFlow BIOMedical API
+  version: 2.0.0
+  description: 'Internal ERP API. Authenticate with a JWT from /api/auth/login/ (Authorization:
+    Bearer <access>). Pass ?shop_id=<id> when you belong to several shops.'
+paths:
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Login. Limited per client IP to slow down password guessing.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenObtainPair'
+          description: ''
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Register'
+          description: ''
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/manage/alerts/:
+    get:
+      operationId: manage_alerts_list
+      description: |-
+        Low / out-of-stock alerts. Filters: ``status`` (active, resolved), ``kind``,
+        ``triggered_after`` / ``triggered_before``. Set a minimum with
+        ``PATCH /api/manage/variants/{id}/minimum-stock/``.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAlertList'
+          description: ''
+  /api/manage/alerts/{id}/:
+    get:
+      operationId: manage_alerts_retrieve
+      description: |-
+        Low / out-of-stock alerts. Filters: ``status`` (active, resolved), ``kind``,
+        ``triggered_after`` / ``triggered_before``. Set a minimum with
+        ``PATCH /api/manage/variants/{id}/minimum-stock/``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this inventory alert.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+          description: ''
+  /api/manage/audit-log/:
+    get:
+      operationId: manage_audit_log_list
+      description: |-
+        Audit trail of the shop (owners and admins). Filters: ``action``, ``entity_type``,
+        ``entity_id``, ``created_after`` / ``created_before``.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditLogList'
+          description: ''
+  /api/manage/audit-log/{id}/:
+    get:
+      operationId: manage_audit_log_retrieve
+      description: |-
+        Audit trail of the shop (owners and admins). Filters: ``action``, ``entity_type``,
+        ``entity_id``, ``created_after`` / ``created_before``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this audit log.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLog'
+          description: ''
+  /api/manage/notification-routes/:
+    get:
+      operationId: manage_notification_routes_list
+      description: Effective routing per event type (shop override or default). Owners/admins
+        change it.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationRoute'
+          description: ''
+  /api/manage/notification-routes/{event_type}/:
+    get:
+      operationId: manage_notification_routes_retrieve
+      description: Effective routing per event type (shop override or default). Owners/admins
+        change it.
+      parameters:
+      - in: path
+        name: event_type
+        schema:
+          type: string
+          pattern: ^[a-z_.]+$
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationRoute'
+          description: ''
+    put:
+      operationId: manage_notification_routes_update
+      description: Effective routing per event type (shop override or default). Owners/admins
+        change it.
+      parameters:
+      - in: path
+        name: event_type
+        schema:
+          type: string
+          pattern: ^[a-z_.]+$
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationRouteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NotificationRouteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NotificationRouteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationRoute'
+          description: ''
+  /api/manage/notifications/:
+    get:
+      operationId: manage_notifications_list
+      description: |-
+        Notifications. Filters: ``status``, ``channel``, ``event_type``, ``severity``
+        (comma lists), ``created_after`` / ``created_before``.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+  /api/manage/notifications/{id}/:
+    get:
+      operationId: manage_notifications_retrieve
+      description: |-
+        Notifications. Filters: ``status``, ``channel``, ``event_type``, ``severity``
+        (comma lists), ``created_after`` / ``created_before``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this notification.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+  /api/manage/notifications/{id}/resend/:
+    post:
+      operationId: manage_notifications_resend_create
+      description: Send a failed or skipped notification again (audited).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this notification.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+  /api/manage/reconciliation-runs/:
+    get:
+      operationId: manage_reconciliation_runs_list
+      description: Inventory reconciliation history (V2-23). ``POST …/run/`` starts
+        one now.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReconciliationRunList'
+          description: ''
+  /api/manage/reconciliation-runs/{id}/:
+    get:
+      operationId: manage_reconciliation_runs_retrieve
+      description: Inventory reconciliation history (V2-23). ``POST …/run/`` starts
+        one now.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this reconciliation run.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationRun'
+          description: ''
+  /api/manage/reconciliation-runs/run/:
+    post:
+      operationId: manage_reconciliation_runs_run_create
+      description: Queue a manual run on the ``sync`` queue (202). 409 while one is
+        running.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationRun'
+          description: ''
+  /api/manage/shop/:
+    get:
+      operationId: manage_shop_retrieve
+      description: |-
+        Connection status of the shop. Test connection and disconnect live next to it:
+        ``POST /api/manage/shop/test-connection/`` and ``…/disconnect/``.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopStatus'
+          description: ''
+  /api/manage/shop/disconnect/:
+    post:
+      operationId: manage_shop_disconnect_create
+      description: Forget the shop's stored Shopify access token.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/manage/shop/test-connection/:
+    post:
+      operationId: manage_shop_test_connection_create
+      description: 'Health check: call Shopify and record the shop''s connection state.'
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/manage/variants/{variant_id}/minimum-stock/:
+    patch:
+      operationId: manage_variants_minimum_stock_partial_update
+      description: |-
+        Set or clear a variant's minimum stock (opens/resolves alerts, audited).
+        Same as ``PATCH /api/products/variants/{id}/minimum-stock/``.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      - in: path
+        name: variant_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateMinimumStockRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateMinimumStockRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateMinimumStockRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+          description: ''
+  /api/manage/webhook-events/:
+    get:
+      operationId: manage_webhook_events_list
+      description: |-
+        Webhook events. Filters: ``status`` (comma list), ``topic``,
+        ``received_after`` / ``received_before`` (ISO date or datetime); search ``webhook_id``.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookEventListList'
+          description: ''
+  /api/manage/webhook-events/{id}/:
+    get:
+      operationId: manage_webhook_events_retrieve
+      description: |-
+        Webhook events. Filters: ``status`` (comma list), ``topic``,
+        ``received_after`` / ``received_before`` (ISO date or datetime); search ``webhook_id``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shopify webhook event.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEventDetail'
+          description: ''
+  /api/manage/webhook-events/{id}/replay/:
+    post:
+      operationId: manage_webhook_events_replay_create
+      description: Replay one dead event (audited).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this shopify webhook event.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEventList'
+          description: ''
+  /api/manage/webhook-events/dead/:
+    get:
+      operationId: manage_webhook_events_dead_list
+      description: 'Dead-letter view: events that need a person.'
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookEventListList'
+          description: ''
+  /api/manage/webhook-events/replay/:
+    post:
+      operationId: manage_webhook_events_bulk_replay
+      description: |-
+        Replay many dead events: ``{"ids": [...]}`` or ``{"all_dead": true, "topic": …}``.
+        At most 500 per call; events that aren't dead are skipped.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkReplayRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkReplayRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkReplayRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayResult'
+          description: ''
+  /api/manage/webhook-events/stats/:
+    get:
+      operationId: manage_webhook_events_stats_retrieve
+      description: Counts per status and failure rate (dead / finished) for the filtered
+        events.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEventStats'
+          description: ''
+  /api/manage/webhook-subscriptions/:
+    get:
+      operationId: manage_webhook_subscriptions_list
+      description: Shopify webhook subscriptions of the shop (V2-16).
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookSubscriptionList'
+          description: ''
+  /api/manage/webhook-subscriptions/{id}/:
+    get:
+      operationId: manage_webhook_subscriptions_retrieve
+      description: Shopify webhook subscriptions of the shop (V2-16).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this webhook subscription.
+        required: true
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscription'
+          description: ''
+  /api/manage/webhook-subscriptions/health/:
+    get:
+      operationId: manage_webhook_subscriptions_health_retrieve
+      description: Counts per status and whether every required topic is active.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscription'
+          description: ''
+  /api/manage/webhook-subscriptions/sync/:
+    post:
+      operationId: manage_webhook_subscriptions_sync_create
+      description: 'Sync now: create missing, fix wrong URLs, delete stale (audited).'
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscription'
+          description: ''
+  /api/orders/:
+    get:
+      operationId: orders_list
+      description: Orders received from Shopify for the active shop (paginated).
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrderList'
+          description: ''
+  /api/products/:
+    get:
+      operationId: products_list
+      description: Read-only catalog. Products are created and edited in Shopify only.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - products
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProductList'
+          description: ''
+  /api/products/{id}/:
+    get:
+      operationId: products_retrieve
+      description: Read-only catalog. Products are created and edited in Shopify only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this product.
+        required: true
+      tags:
+      - products
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+  /api/products/variants/:
+    get:
+      operationId: products_variants_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - products
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProductVariantList'
+          description: ''
+  /api/products/variants/{id}/:
+    get:
+      operationId: products_variants_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this product variant.
+        required: true
+      tags:
+      - products
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+          description: ''
+  /api/products/variants/{id}/minimum-stock/:
+    patch:
+      operationId: products_variants_minimum_stock_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this product variant.
+        required: true
+      tags:
+      - products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProductVariantRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProductVariantRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProductVariantRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+          description: ''
+  /api/products/variants/low-stock/:
+    get:
+      operationId: products_variants_low_stock_retrieve
+      tags:
+      - products
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+          description: ''
+  /api/products/variants/out-of-stock/:
+    get:
+      operationId: products_variants_out_of_stock_retrieve
+      tags:
+      - products
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+          description: ''
+  /api/shopify/disconnect/:
+    post:
+      operationId: shopify_disconnect_create
+      description: Forget the shop's stored Shopify access token.
+      tags:
+      - shopify
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/shopify/test-connection/:
+    post:
+      operationId: shopify_test_connection_create
+      description: 'Health check: call Shopify and record the shop''s connection state.'
+      tags:
+      - shopify
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/shops/:
+    get:
+      operationId: shops_list
+      description: Shops the current user belongs to (used by the UI shop selector).
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - shops
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShopMembership'
+          description: ''
+components:
+  schemas:
+    Alert:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        variant:
+          type: integer
+          readOnly: true
+        variant_sku:
+          type: string
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AlertStatusEnum'
+          readOnly: true
+          default: active
+        threshold:
+          type: integer
+          readOnly: true
+        quantity_at_trigger:
+          type: integer
+          readOnly: true
+        current_quantity:
+          type: integer
+          readOnly: true
+        triggered_at:
+          type: string
+          format: date-time
+          readOnly: true
+        quantity_at_resolution:
+          type: integer
+          readOnly: true
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        notified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        resolution_notified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - current_quantity
+      - id
+      - kind
+      - notified_at
+      - product_name
+      - quantity_at_resolution
+      - quantity_at_trigger
+      - resolution_notified_at
+      - resolved_at
+      - status
+      - threshold
+      - triggered_at
+      - variant
+      - variant_sku
+    AlertStatusEnum:
+      enum:
+      - active
+      - resolved
+      type: string
+      description: |-
+        * `active` - Active
+        * `resolved` - Resolved
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        actor_label:
+          type: string
+          readOnly: true
+        action:
+          type: string
+          readOnly: true
+        entity_type:
+          type: string
+          readOnly: true
+        entity_id:
+          type: string
+          readOnly: true
+        before:
+          readOnly: true
+          nullable: true
+        after:
+          readOnly: true
+          nullable: true
+        ip:
+          type: string
+          readOnly: true
+          nullable: true
+        request_id:
+          type: string
+          readOnly: true
+      required:
+      - action
+      - actor_label
+      - after
+      - before
+      - created_at
+      - entity_id
+      - entity_type
+      - id
+      - ip
+      - request_id
+    BulkReplayRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          maxItems: 500
+        all_dead:
+          type: boolean
+          default: false
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 100
+    ChannelEnum:
+      enum:
+      - slack
+      - email
+      type: string
+      description: |-
+        * `slack` - Slack
+        * `email` - E-mail
+    EventTypeEnum:
+      enum:
+      - stock_alert.opened
+      - stock_alert.resolved
+      - webhook_event.dead
+      - shop.connection_error
+      - shop.uninstalled
+      - reconciliation.attention
+      type: string
+      description: |-
+        * `stock_alert.opened` - Low / out of stock (opened)
+        * `stock_alert.resolved` - Stock back to normal
+        * `webhook_event.dead` - Webhook event failed permanently
+        * `shop.connection_error` - Shopify connection error
+        * `shop.uninstalled` - App uninstalled
+        * `reconciliation.attention` - Reconciliation needs attention
+    KindEnum:
+      enum:
+      - low_stock
+      - out_of_stock
+      type: string
+      description: |-
+        * `low_stock` - Low stock
+        * `out_of_stock` - Out of stock
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/EventTypeEnum'
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/SeverityEnum'
+          readOnly: true
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/ChannelEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        body:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/NotificationStatusEnum'
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        next_attempt_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        sent_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+        recipients:
+          readOnly: true
+        context:
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - attempts
+      - body
+      - channel
+      - context
+      - created_at
+      - event_type
+      - id
+      - last_error
+      - next_attempt_at
+      - recipients
+      - sent_at
+      - severity
+      - status
+      - title
+    NotificationRoute:
+      type: object
+      properties:
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/EventTypeEnum'
+          readOnly: true
+        slack_enabled:
+          type: boolean
+        email_enabled:
+          type: boolean
+        email_min_severity:
+          $ref: '#/components/schemas/SeverityEnum'
+        is_default:
+          type: boolean
+          readOnly: true
+      required:
+      - email_enabled
+      - email_min_severity
+      - event_type
+      - is_default
+      - slack_enabled
+    NotificationRouteRequest:
+      type: object
+      properties:
+        slack_enabled:
+          type: boolean
+        email_enabled:
+          type: boolean
+        email_min_severity:
+          $ref: '#/components/schemas/SeverityEnum'
+      required:
+      - email_enabled
+      - email_min_severity
+      - slack_enabled
+    NotificationStatusEnum:
+      enum:
+      - pending
+      - sent
+      - failed
+      - skipped
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `sent` - Sent
+        * `failed` - Failed
+        * `skipped` - Skipped
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        shopify_order_id:
+          type: string
+          readOnly: true
+        customer_email:
+          type: string
+          format: email
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/OrderStatusEnum'
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - currency
+      - customer_email
+      - id
+      - items
+      - shopify_order_id
+      - status
+      - total
+    OrderItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        variant:
+          type: integer
+          readOnly: true
+          nullable: true
+        shopify_variant_id:
+          type: string
+          readOnly: true
+        sku_snapshot:
+          type: string
+          readOnly: true
+        product_title_snapshot:
+          type: string
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        subtotal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - id
+      - product_name
+      - product_title_snapshot
+      - quantity
+      - shopify_variant_id
+      - sku_snapshot
+      - subtotal
+      - unit_price
+      - variant
+    OrderStatusEnum:
+      enum:
+      - pending
+      - confirmed
+      - shipped
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `confirmed` - Confirmed
+        * `shipped` - Shipped
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    PaginatedAlertList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
+    PaginatedAuditLogList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+    PaginatedNotificationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+    PaginatedOrderList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+    PaginatedProductList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+    PaginatedProductVariantList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductVariant'
+    PaginatedReconciliationRunList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReconciliationRun'
+    PaginatedWebhookEventListList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEventList'
+    PaginatedWebhookSubscriptionList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookSubscription'
+    PatchedProductVariantRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        sku:
+          type: string
+          maxLength: 100
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        minimum_stock:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+    PatchedUpdateMinimumStockRequest:
+      type: object
+      properties:
+        minimum_stock:
+          type: integer
+          minimum: 0
+          nullable: true
+    Product:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        shopify_product_id:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          maxLength: 255
+        slug:
+          type: string
+          maxLength: 255
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        status:
+          type: string
+          maxLength: 30
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductVariant'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - name
+      - shopify_product_id
+      - slug
+      - updated_at
+      - variants
+    ProductVariant:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        shopify_variant_id:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 255
+        sku:
+          type: string
+          maxLength: 100
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        inventory_quantity:
+          type: integer
+          readOnly: true
+        minimum_stock:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        stock_status:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - inventory_quantity
+      - price
+      - shopify_variant_id
+      - stock_status
+      - title
+      - updated_at
+    ReconciliationRun:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        triggered_by:
+          type: string
+        trigger:
+          allOf:
+          - $ref: '#/components/schemas/TriggerEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReconciliationStatusEnum'
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+        finished_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        duration_ms:
+          type: integer
+          readOnly: true
+          nullable: true
+        variants_checked:
+          type: integer
+          readOnly: true
+        variants_fixed:
+          type: integer
+          readOnly: true
+        variants_failed:
+          type: integer
+          readOnly: true
+        variants_skipped_recent:
+          type: integer
+          readOnly: true
+        variants_unknown:
+          type: integer
+          readOnly: true
+        products_soft_deleted:
+          type: integer
+          readOnly: true
+        variants_soft_deleted:
+          type: integer
+          readOnly: true
+        error:
+          type: string
+          readOnly: true
+        attention_reason:
+          type: string
+          readOnly: true
+        notified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - attention_reason
+      - duration_ms
+      - error
+      - finished_at
+      - id
+      - notified_at
+      - products_soft_deleted
+      - started_at
+      - status
+      - trigger
+      - variants_checked
+      - variants_failed
+      - variants_fixed
+      - variants_skipped_recent
+      - variants_soft_deleted
+      - variants_unknown
+    ReconciliationStatusEnum:
+      enum:
+      - running
+      - succeeded
+      - failed
+      type: string
+      description: |-
+        * `running` - Running
+        * `succeeded` - Succeeded
+        * `failed` - Failed
+    Register:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          title: Email address
+          maxLength: 254
+      required:
+      - id
+      - username
+    RegisterRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          title: Email address
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+      required:
+      - password
+      - username
+    ReplayResult:
+      type: object
+      properties:
+        replayed:
+          type: array
+          items:
+            type: integer
+        skipped:
+          type: array
+          items:
+            type: integer
+      required:
+      - replayed
+      - skipped
+    RoleEnum:
+      enum:
+      - owner
+      - admin
+      - staff
+      type: string
+      description: |-
+        * `owner` - Owner
+        * `admin` - Admin
+        * `staff` - Staff
+    SeverityEnum:
+      enum:
+      - info
+      - warning
+      - critical
+      type: string
+      description: |-
+        * `info` - Info
+        * `warning` - Warning
+        * `critical` - Critical
+    ShopMembership:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        domain:
+          type: string
+          readOnly: true
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        connection_status:
+          type: string
+          readOnly: true
+        last_checked_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - connection_status
+      - domain
+      - id
+      - last_checked_at
+      - name
+      - role
+    ShopStatus:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        domain:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        connection_status:
+          type: string
+        last_checked_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        has_access_token:
+          type: boolean
+          readOnly: true
+        subscriptions:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+      required:
+      - connection_status
+      - domain
+      - has_access_token
+      - id
+      - is_active
+      - last_checked_at
+      - last_error
+      - name
+      - subscriptions
+    TokenObtainPair:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    TokenObtainPairRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
+    TriggerEnum:
+      enum:
+      - scheduled
+      - manual
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `manual` - Manual
+    WebhookEventDetail:
+      type: object
+      description: 'Adds the payload. Order payloads hold customer data: owners and
+        admins only.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        webhook_id:
+          type: string
+          readOnly: true
+        topic:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/WebhookEventStatusEnum'
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        next_attempt_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+        correlation_id:
+          type: string
+          format: uuid
+          readOnly: true
+        triggered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        processed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        shop_domain:
+          type: string
+          readOnly: true
+        payload:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - attempts
+      - correlation_id
+      - id
+      - last_error
+      - next_attempt_at
+      - payload
+      - processed_at
+      - received_at
+      - shop_domain
+      - started_at
+      - status
+      - topic
+      - triggered_at
+      - webhook_id
+    WebhookEventList:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        webhook_id:
+          type: string
+          readOnly: true
+        topic:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/WebhookEventStatusEnum'
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        next_attempt_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+        correlation_id:
+          type: string
+          format: uuid
+          readOnly: true
+        triggered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        processed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - attempts
+      - correlation_id
+      - id
+      - last_error
+      - next_attempt_at
+      - processed_at
+      - received_at
+      - started_at
+      - status
+      - topic
+      - triggered_at
+      - webhook_id
+    WebhookEventStats:
+      type: object
+      properties:
+        total:
+          type: integer
+        by_status:
+          type: object
+          additionalProperties:
+            type: integer
+        failure_rate:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - by_status
+      - failure_rate
+      - total
+    WebhookEventStatusEnum:
+      enum:
+      - pending
+      - processing
+      - retry
+      - succeeded
+      - dead
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `processing` - Processing
+        * `retry` - Waiting to retry
+        * `succeeded` - Succeeded
+        * `dead` - Dead
+    WebhookSubscription:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        topic:
+          type: string
+          readOnly: true
+        callback_url:
+          type: string
+          format: uri
+          readOnly: true
+        shopify_subscription_id:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/WebhookSubscriptionStatusEnum'
+          readOnly: true
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+      required:
+      - callback_url
+      - id
+      - last_error
+      - last_synced_at
+      - shopify_subscription_id
+      - status
+      - topic
+    WebhookSubscriptionStatusEnum:
+      enum:
+      - active
+      - missing
+      - error
+      type: string
+      description: |-
+        * `active` - Active
+        * `missing` - Missing
+        * `error` - Error
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
