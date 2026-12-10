@@ -102,6 +102,18 @@ jobs:
       - run: pip install pip-audit
       - run: pip-audit -r requirements.txt
 
+  monitoring:
+    name: Monitoring config (V2-21)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prometheus config and alert rules
+        run: |
+          docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool \
+            prom/prometheus:v3.1.0 check rules /m/alerts.yml
+      - name: Grafana dashboard is valid JSON
+        run: python -m json.tool deploy/monitoring/grafana/dashboards/shopflow-overview.json > /dev/null
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest

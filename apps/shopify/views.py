@@ -3,17 +3,18 @@ import logging
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
-from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
+from django.http import Http404, JsonResponse
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
+from opentelemetry import trace
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common import metrics
 from apps.shopify.models import ShopifyWebhookEvent
 from apps.shopify.services.webhook_dispatch import enqueue_event
 from apps.shopify.services.webhook_security import (
@@ -59,6 +60,8 @@ def shopify_webhook_receiver(request):
         )
 
     if not is_valid:
+        # Topic header is unverified here: don't let it become a metric label.
+        metrics.safe_inc(metrics.WEBHOOKS_RECEIVED, topic="unknown", result="rejected_signature")
         logger.warning("Rejected webhook with invalid HMAC.")
         return JsonResponse(
             {"error": "Invalid webhook signature"},
@@ -75,6 +78,7 @@ def shopify_webhook_receiver(request):
         payload = json.loads(request.body)
 
     except (json.JSONDecodeError, UnicodeDecodeError):
+        metrics.safe_inc(metrics.WEBHOOKS_RECEIVED, topic=topic or "unknown", result="invalid")
         return JsonResponse(
             {"error": "Invalid JSON payload"},
             status=400,
@@ -89,6 +93,7 @@ def shopify_webhook_receiver(request):
     )
 
     if not webhook_id or not topic or not shop_domain:
+        metrics.safe_inc(metrics.WEBHOOKS_RECEIVED, topic=topic or "unknown", result="invalid")
         return JsonResponse(
             {"error": "Missing Shopify webhook headers"},
             status=400,
@@ -97,13 +102,17 @@ def shopify_webhook_receiver(request):
     try:
         normalized_domain = normalize_shop_domain(shop_domain)
     except ValidationError:
+        metrics.safe_inc(metrics.WEBHOOKS_RECEIVED, topic=topic, result="invalid")
         return JsonResponse({"error": "Invalid shop domain"}, status=400)
 
     # GDPR compliance topics arrive after uninstall, when the shop is inactive (V2-29).
     shops = Shop.objects.filter(domain=normalized_domain)
     if topic not in COMPLIANCE_TOPICS:
         shops = shops.filter(is_active=True)
-    shop = get_object_or_404(shops)
+    shop = shops.first()
+    if shop is None:
+        metrics.safe_inc(metrics.WEBHOOKS_RECEIVED, topic=topic, result="rejected_shop")
+        raise Http404("No active shop for this domain.")
 
     event, created = ShopifyWebhookEvent.objects.get_or_create(
         webhook_id=webhook_id,
@@ -123,6 +132,13 @@ def shopify_webhook_receiver(request):
         "webhook_id": webhook_id,
         "correlation_id": str(event.correlation_id),
     }
+    metrics.safe_inc(
+        metrics.WEBHOOKS_RECEIVED, topic=topic, result="stored" if created else "duplicate"
+    )
+    current_span = trace.get_current_span()
+    current_span.set_attribute("shopflow.topic", topic)
+    current_span.set_attribute("shopflow.event_id", event.pk)
+    current_span.set_attribute("shopflow.correlation_id", str(event.correlation_id))
     if created:
         logger.info("Shopify webhook stored", extra=log_fields)
         # After commit, so the worker never looks for a row that isn't saved yet (V2-15).

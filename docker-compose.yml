@@ -52,6 +52,13 @@ services:
 
   web:
     <<: *app
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      # Metrics of all gunicorn workers merged at /metrics (V2-21).
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      OTEL_SERVICE_NAME: shopflow-web
     ports:
       - "${WEB_PORT:-8000}:8000"
     depends_on:
@@ -72,6 +79,16 @@ services:
       - --loglevel=info
       - --queues=default,webhooks,sync,notifications
       - --concurrency=${CELERY_WORKER_CONCURRENCY:-4}
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      # Worker metrics on :9808 inside the compose network (V2-21); not published.
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      CELERY_METRICS_PORT: "9808"
+      OTEL_SERVICE_NAME: shopflow-worker
+    expose:
+      - "9808"
     # The image's HEALTHCHECK calls /healthz, which a worker doesn't serve.
     healthcheck:
       test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 10"]
@@ -98,6 +115,34 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+
+  # Optional monitoring (V2-21): docker compose --profile monitoring up
+  # Prometheus http://localhost:9090, Grafana http://localhost:3000 (admin / admin).
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["monitoring"]
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - web
+      - celery_worker
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["monitoring"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
 
 volumes:
   pgdata:

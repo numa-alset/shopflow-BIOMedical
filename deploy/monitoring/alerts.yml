@@ -1,0 +1,78 @@
+# Alert rules for ShopFlow (V2-21). Severity "page" = act now, "ticket" = look today.
+groups:
+  - name: shopflow
+    rules:
+      - alert: ShopFlowDeadWebhookEvents
+        expr: sum(shopflow_webhook_events{status="dead"}) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} webhook event(s) are dead"
+          description: >-
+            Events failed permanently. Check last_error (admin or
+            GET /api/manage/webhook-events/dead/), fix the cause, then replay.
+
+      - alert: ShopFlowDeadWebhookEventsRising
+        expr: increase(shopflow_webhooks_processed_total{outcome="dead"}[15m]) > 5
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 5 webhook events went dead in 15 minutes"
+          description: "Likely a Shopify outage, bad credentials or a bug in a handler."
+
+      - alert: ShopFlowQueueBacklogGrowing
+        expr: >-
+          max by (queue) (shopflow_celery_queue_depth) > 100
+          and max by (queue) (deriv(shopflow_celery_queue_depth[10m])) > 0
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Celery queue {{ $labels.queue }} keeps growing ({{ $value }})"
+          description: "Workers are down or too slow. Check celery_worker health and scale it."
+
+      - alert: ShopFlowPendingWebhooksStuck
+        expr: sum(shopflow_webhook_events{status=~"pending|retry"}) > 200
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} webhook events waiting for more than 15 minutes"
+
+      - alert: ShopFlowShopifyThrottling
+        expr: >-
+          sum(rate(shopflow_shopify_throttled_total[5m]))
+          / clamp_min(sum(rate(shopflow_shopify_requests_total[5m])), 1e-9) > 0.1
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than 10% of Shopify requests are throttled"
+          description: "429s or GraphQL THROTTLED. Reconciliation or a sync may be too aggressive."
+
+      - alert: ShopFlowShopifyErrors
+        expr: >-
+          sum(rate(shopflow_shopify_requests_total{status=~"5xx|error"}[5m]))
+          / clamp_min(sum(rate(shopflow_shopify_requests_total[5m])), 1e-9) > 0.2
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 20% of Shopify requests fail (5xx / network)"
+
+      - alert: ShopFlowNotificationsFailing
+        expr: increase(shopflow_notifications_total{outcome="failed"}[30m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Notifications failed permanently in the last 30 minutes"
+          description: "Check Slack / SMTP settings; resend via POST /api/manage/notifications/{id}/resend/."
+
+      - alert: ShopFlowMetricsDown
+        expr: up{job=~"shopflow-.*"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }} is not reachable by Prometheus"

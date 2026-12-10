@@ -36,7 +36,8 @@ recommended order for the rest.
 | V2-35 Developer docs and runbooks | Done | PR #25 (merged): `docs/README.md`, architecture + UML, guides, per-task pages, dev `.env` templates |
 | V2-18 Notifications (Slack + e-mail) | In review | `Notification` outbox + `NotificationRoute`, Slack (webhook/bot) and e-mail adapters, async sending with claim/backoff/max attempts, Beat collector for alert + reconciliation outboxes, dead events, connection errors, uninstall; resend + routing audited |
 | V2-19 Management APIs | In review | `/api/manage/`: events (filters, stats, dead view, replay single/bulk), notifications (resend, routing), subscriptions (health, sync), alerts + minimum stock, reconciliation (history, run now), shop status, audit log; role matrix; OpenAPI at `/api/schema/` + `/api/docs/` |
-| Everything else | To do | see the plan below |
+| V2-21 Monitoring, metrics, tracing | In review | Prometheus `/metrics` (web) + worker endpoint, counters/histograms for webhooks, Shopify API, notifications, state gauges from DB/Redis (dead count, queue depth), OpenTelemetry (opt-in) with correlation IDs, Grafana dashboard + 8 alert rules, compose `monitoring` profile |
+| Everything else | V3 | V2-08, V2-22, V2-30, V2-31 (rest), V2-32, V2-33, V2-36 |
 
 ## Staging review (batch 1)
 

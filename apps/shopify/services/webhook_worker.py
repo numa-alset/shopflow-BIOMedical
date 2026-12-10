@@ -17,6 +17,7 @@ import time
 import sentry_sdk
 from django.db import transaction
 
+from apps.common import metrics, tracing
 from apps.common.log_context import bind_log_context
 from apps.notifications.services import notify_webhook_dead
 from apps.shopify.models import WebhookEventStatus
@@ -48,7 +49,11 @@ def run_claimed_event(event):
     }
     started = time.monotonic()
 
-    with bind_log_context(**context), sentry_sdk.new_scope() as scope:
+    with (
+        bind_log_context(**context),
+        sentry_sdk.new_scope() as scope,
+        tracing.span("webhook.process", **context) as current_span,
+    ):
         for key in ("event_id", "shop_id", "topic", "attempt"):
             scope.set_tag(key, context[key])
         scope.set_tag("correlation_id", context["correlation_id"])
@@ -59,8 +64,12 @@ def run_claimed_event(event):
         except Exception as error:
             # Everything the handler wrote was rolled back; the event is still processing.
             event.status = WebhookEventStatus.PROCESSING
-            return record_failure(event, error, started)
+            outcome = record_failure(event, error, started)
+            current_span.set_attribute("shopflow.outcome", outcome)
+            return outcome
 
+        current_span.set_attribute("shopflow.outcome", SUCCEEDED)
+        _observe(event, SUCCEEDED, started)
         logger.info(
             "Webhook event processed",
             extra={"outcome": SUCCEEDED, "duration_ms": _elapsed_ms(started)},
@@ -75,6 +84,7 @@ def record_failure(event, error, started):
         webhook_events.mark_dead(event, error=error)
         sentry_sdk.capture_exception(error)
         notify_webhook_dead(event)
+        _observe(event, DEAD, started)
         logger.error(
             "Webhook event failed permanently, moved to dead",
             extra={"outcome": DEAD, **timing},
@@ -85,6 +95,7 @@ def record_failure(event, error, started):
         webhook_events.mark_dead(event, error=error)
         sentry_sdk.capture_exception(error)
         notify_webhook_dead(event)
+        _observe(event, DEAD, started)
         logger.error(
             "Webhook event out of attempts, moved to dead",
             extra={"outcome": DEAD, **timing},
@@ -94,6 +105,7 @@ def record_failure(event, error, started):
     retry_at = retry_policy.next_attempt_at(event.attempts)
     webhook_events.mark_retry(event, error=error, retry_at=retry_at)
     schedule_retry(event.pk, retry_at)
+    _observe(event, RETRY, started)
     logger.warning(
         "Webhook event failed, retry scheduled",
         extra={"outcome": RETRY, "retry_at": retry_at.isoformat(), **timing},
@@ -108,6 +120,17 @@ def schedule_retry(event_id, retry_at):
     arrives a little early and finds the event not due yet), the sweeper sends it again.
     """
     transaction.on_commit(lambda: enqueue_event(event_id, eta=retry_at))
+
+
+def _observe(event, outcome, started):
+    """Count the attempt and its duration (V2-21). Never raises."""
+    try:
+        metrics.WEBHOOKS_PROCESSED.labels(topic=event.topic, outcome=outcome).inc()
+        metrics.WEBHOOK_PROCESSING_SECONDS.labels(topic=event.topic).observe(
+            time.monotonic() - started
+        )
+    except Exception:  # pragma: no cover
+        logger.debug("metrics update failed", exc_info=True)
 
 
 def _elapsed_ms(started):

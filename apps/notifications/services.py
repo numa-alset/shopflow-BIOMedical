@@ -23,6 +23,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.common import metrics, tracing
 from apps.common.redaction import redact
 from apps.notifications.events import DEFAULT_CHANNELS, Channel, EventType, Severity, at_least
 from apps.notifications.models import Notification, NotificationRoute
@@ -218,6 +219,21 @@ def send(notification_id, now=None):
     notification = claim(notification_id, now=now)
     if notification is None:
         return NOT_CLAIMED
+    with tracing.span(
+        "notification.send",
+        notification_id=notification.pk,
+        shop_id=notification.shop_id,
+        channel=notification.channel,
+        event_type=notification.event_type,
+        attempt=notification.attempts,
+    ) as current_span:
+        outcome = _send_claimed(notification, now=now)
+        current_span.set_attribute("shopflow.outcome", outcome)
+    metrics.safe_inc(metrics.NOTIFICATIONS_SENT, channel=notification.channel, outcome=outcome)
+    return outcome
+
+
+def _send_claimed(notification, now=None):
     log_extra = {
         "notification_id": notification.pk,
         "shop_id": notification.shop_id,
