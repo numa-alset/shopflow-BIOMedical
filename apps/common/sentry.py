@@ -10,6 +10,7 @@ reports a webhook event explicitly when it goes dead, so retries don't spam.
 import logging
 
 import sentry_sdk
+from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
@@ -69,6 +70,8 @@ def init_sentry(*, dsn, environment, release=None, traces_sample_rate=0.0, trans
         before_send=scrub_event,
         integrations=[
             DjangoIntegration(),
+            # Exceptions that escape a Celery task, tagged with the task name (V2-14).
+            CeleryIntegration(),
             LoggingIntegration(level=logging.INFO, event_level=None),
         ],
         transport=transport,

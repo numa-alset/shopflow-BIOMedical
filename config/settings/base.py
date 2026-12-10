@@ -2,7 +2,9 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
+from kombu import Queue
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -170,6 +172,66 @@ SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS = int(
 # when it fixes at least this many variants, or when this many runs in a row failed.
 RECONCILIATION_ALERT_FIX_THRESHOLD = int(os.getenv("RECONCILIATION_ALERT_FIX_THRESHOLD", "25"))
 RECONCILIATION_ALERT_FAILURE_STREAK = int(os.getenv("RECONCILIATION_ALERT_FAILURE_STREAK", "3"))
+
+# Background tasks (V2-14): Celery with Redis as the broker.
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+# No result backend: outcomes are already stored in the database
+# (webhook event status, ReconciliationRun).
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+# Acknowledge only after the task finishes, so a crashed worker's task is delivered again.
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Keep the hard limit below SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS: a killed task's
+# event must still look "processing" until its lease expires, then be claimed again.
+CELERY_TASK_SOFT_TIME_LIMIT = int(os.getenv("CELERY_TASK_SOFT_TIME_LIMIT", "240"))
+CELERY_TASK_TIME_LIMIT = int(os.getenv("CELERY_TASK_TIME_LIMIT", "300"))
+# Must exceed the longest retry delay (SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS). Otherwise,
+# with acks_late, Redis hands a delayed task out again and it runs twice.
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "visibility_timeout": int(os.getenv("CELERY_BROKER_VISIBILITY_TIMEOUT", "7200")),
+}
+# Leave the root logger alone so the structured logging below (V2-17) stays in place.
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_TIMEZONE = "UTC"
+# Queues: webhook processing never waits behind a long reconciliation or sync.
+# Run a worker per queue (or group) with -Q, e.g. `celery -A config worker -Q webhooks`.
+CELERY_TASK_QUEUES = (
+    Queue("webhooks"),
+    Queue("sync"),
+    Queue("notifications"),
+    Queue("default"),
+)
+CELERY_TASK_DEFAULT_QUEUE = "default"
+# Routes match the task's explicit name= (never its module path), so moving code does not
+# break routing or the Beat schedule. First match wins; anything unmatched goes to "default".
+CELERY_TASK_ROUTES = {
+    "shopify.process_webhook_event": {"queue": "webhooks"},
+    "shopify.reconcile_*": {"queue": "sync"},
+    "shopify.sync_*": {"queue": "sync"},
+    "notifications.*": {"queue": "notifications"},
+}
+# Periodic jobs, kept in code (not django-celery-beat): two jobs that rarely change, reviewed
+# in git, no extra tables. Run exactly ONE beat process, or every job runs twice.
+CELERY_BEAT_SCHEDULE = {
+    "inventory-reconciliation-nightly": {
+        "task": "shopify.reconcile_inventory_all",
+        "schedule": crontab(hour=2, minute=30),
+    },
+    "webhook-subscriptions-daily": {
+        "task": "shopify.sync_webhook_subscriptions_all",
+        "schedule": crontab(hour=3, minute=15),
+    },
+}
+# Development only: run tasks in-process without Redis (tests turn this on themselves).
+CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "false").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 # Dedicated key for encrypting stored shop access tokens. It intentionally
 # does NOT fall back to DJANGO_SECRET_KEY: rotating the Django secret must not
 # make stored Shopify tokens undecryptable.

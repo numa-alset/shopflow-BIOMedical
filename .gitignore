@@ -38,3 +38,6 @@ Thumbs.db
 htmlcov/
 .tox/
 .nox/
+
+# Redis snapshot from a local redis-server
+dump.rdb

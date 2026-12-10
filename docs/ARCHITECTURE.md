@@ -121,12 +121,48 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
 - Context lives in `contextvars` (`bind_log_context`). Ruff rule `T20` forbids `print()`.
 
 **Runtime** (V2-27, [`runbooks/deploy.md`](runbooks/deploy.md)): one Docker image (multi-stage,
-non-root, static files collected at build and served by WhiteNoise) runs three roles:
-`migrate` as a separate release step, `web` (gunicorn, `gunicorn.conf.py`) and `worker`
-(`process_shopify_webhooks --watch`). `docker-compose.yml` wires them with PostgreSQL.
+non-root, static files collected at build and served by WhiteNoise) runs these roles:
+`migrate` as a separate release step, `web` (gunicorn, `gunicorn.conf.py`), `worker`
+(`process_shopify_webhooks --watch`), `celery_worker` and exactly one `celery_beat` (V2-14).
+`docker-compose.yml` wires them with PostgreSQL and Redis.
 `HealthCheckMiddleware` answers `/healthz` (liveness, no DB) and `/readyz` (DB and
 migrations) first in the middleware stack, so probes skip host validation, the HTTPS
 redirect, authentication and request logging. CI builds the image and smoke-tests it.
+**Background tasks** (V2-14, `config/celery.py`): Celery with Redis as the broker. Tasks are
+thin wrappers around services; state lives in the database, so no result backend is used.
+
+- **Queues**, routed by each task's explicit `name=` (`CELERY_TASK_ROUTES`), so moving code
+  never breaks routing or Beat:
+
+  | Queue | Tasks |
+  | --- | --- |
+  | `webhooks` | `shopify.process_webhook_event` (V2-15) |
+  | `sync` | `shopify.reconcile_*`, `shopify.sync_*` |
+  | `notifications` | `notifications.*` (V2-18) |
+  | `default` | everything else (`common.ping`) |
+
+- **At-least-once delivery**: `acks_late`, `reject_on_worker_lost`, prefetch 1, JSON only. A task
+  can run twice, so tasks are idempotent (webhook claiming, V2-12; reconciliation compares and
+  writes only differences).
+- **Two numbers must stay consistent** (a test enforces both): the hard time limit (300 s) stays
+  below `SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS` (600 s), so a killed task's event is only
+  claimed again after its lease; the Redis `visibility_timeout` (7200 s) stays above
+  `SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS` (3600 s), or a delayed retry is delivered twice.
+  `shopify.reconcile_inventory_shop` has its own 1800 s limit (no lease, big catalogs).
+- **Beat schedule in code** (`CELERY_BEAT_SCHEDULE`), not `django-celery-beat`: two jobs that rarely
+  change, reviewed in git, no extra tables or scheduler; a change needs a deploy. Run exactly one
+  Beat process.
+
+  | Job | Task | When (UTC) |
+  | --- | --- | --- |
+  | Inventory reconciliation | `shopify.reconcile_inventory_all` → one `reconcile_inventory_shop` per active, connected shop | 02:30 daily |
+  | Webhook subscriptions | `shopify.sync_webhook_subscriptions_all` → `sync_all_shops()` | 03:15 daily |
+
+- Celery keeps the V2-17 logging (`worker_hijack_root_logger = False`); Sentry reports exceptions
+  that escape a task (`CeleryIntegration`).
+- Tests run eagerly (`CELERY_TASK_ALWAYS_EAGER` when running `manage.py test`), so CI needs no
+  Redis. Production refuses eager mode.
+
 **Privacy** (V2-29): see [`PRIVACY.md`](PRIVACY.md) for what customer data is stored and
 why, how long it is kept, and the GDPR compliance webhooks (`customers/data_request`,
 `customers/redact`, `shop/redact`). These topics are accepted for inactive shops too.
@@ -156,7 +192,7 @@ is set, with `environment` and `release` (`SENTRY_RELEASE` or `GIT_SHA`).
   `error`, last synced, last error); one failing topic doesn't stop the rest. Every run is audited.
 - It runs when a shop first becomes `connected` (best effort, after the connection test),
   on demand with `manage.py sync_webhook_subscriptions --shop-id N | --all`, and daily through
-  `sync_all_shops()` once Celery Beat exists (V2-14). `register_shopify_webhooks` is an alias.
+  `sync_all_shops()` from Celery Beat (03:15 UTC, V2-14). `register_shopify_webhooks` is an alias.
 - `app/uninstalled` makes the shop inactive and disconnected (token cleared), marks its
   subscriptions `missing` and is audited. The receiver then answers 404 for that shop, and its
   queued events fail as non-retryable. Reactivate the shop in the admin and test the
@@ -298,7 +334,7 @@ endpoint slow or failing, and Shopify's retries can't create duplicates.
   variants or more, or ends a streak of `RECONCILIATION_ALERT_FAILURE_STREAK` (3) failures;
   V2-18 notifies on those and sets `notified_at`. Manual runs
   (`manage.py reconcile_inventory --shop-id N | --all`) are audited. The nightly job
-  (`reconcile_all_shops`, active connected shops) is wired to Celery Beat in V2-14.
+  runs from Celery Beat at 02:30 UTC as one task per active, connected shop (V2-14).
 - **Order lines** keep `sku_snapshot`, `product_title_snapshot`, and `unit_price` so history
   stays correct if the product is renamed or deleted. The variant FK is `SET_NULL`.
 - **Minimum stock** updates use `select_for_update`.

@@ -7,8 +7,11 @@ One image (`Dockerfile`) runs three roles:
 | **release** | `python manage.py migrate --noinput` | once per deploy, **before** the new web/worker start |
 | **web** | default `CMD`: gunicorn on port 8000 | 1+ behind a TLS-terminating proxy |
 | **worker** | `python manage.py process_shopify_webhooks --watch` | 1+ (safe in parallel, V2-12) |
+| **celery_worker** | `celery -A config worker -Q default,webhooks,sync,notifications` | 1+ |
+| **celery_beat** | `celery -A config beat --schedule=/tmp/celerybeat-schedule` | **exactly 1** (two run every job twice) |
 
-Celery worker and beat are added with V2-14.
+Workers and beat need Redis (`CELERY_BROKER_URL`). Restart them on every deploy: a running
+worker keeps the old code. Check workers with `celery -A config inspect ping`.
 
 ## 1. Build
 
