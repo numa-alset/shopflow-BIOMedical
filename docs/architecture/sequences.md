@@ -15,6 +15,7 @@ UML sequence diagrams for the flows that matter most. Participant names match th
 11. [Minimum stock change and low-stock alert](#11-minimum-stock-change-and-low-stock-alert)
 12. [app/uninstalled](#12-appuninstalled)
 13. [GDPR: customers/redact and shop/redact](#13-gdpr-customersredact-and-shopredact)
+14. [Notifications: collect, send, retry](#14-notifications-collect-send-retry)
 
 ---
 
@@ -449,5 +450,53 @@ sequenceDiagram
         H->>DB: detach this event from the shop
         H->>DB: DELETE Shop → cascade products, variants, orders,<br/>events, movements, memberships
         H->>DB: ShopifyPrivacyRequest(kind=shop/redact, completed)
+    end
+```
+
+## 14. Notifications: collect, send, retry
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as celery_beat (every 60 s)
+    participant D as notifications.dispatch_due
+    participant AL as inventory.alerts (outbox)
+    participant N as notifications.services.notify
+    participant DB as PostgreSQL
+    participant Q as Redis (queue notifications)
+    participant T as notifications.send_notification
+    participant SL as SlackNotifier
+    participant EM as EmailNotifier
+
+    B->>D: run
+    D->>AL: pending_open_notifications()
+    loop each alert
+        D->>DB: BEGIN
+        D->>AL: mark_alert_notified (guarded, once)
+        D->>N: notify(stock_alert.opened, dedupe stock_alert:<id>:opened)
+        N->>N: resolve_channels (route / defaults, e-mail ≥ min severity, configured only)
+        N->>DB: Notification per channel (get_or_create on channel + dedupe_key)
+        D->>DB: COMMIT
+        DB-->>Q: on_commit: send_notification(id) (retry=False)
+    end
+    D->>DB: reconciliation runs with attention_reason, notified_at NULL (same pattern)
+    D->>Q: re-send pending rows that lost their message
+
+    Q->>T: send_notification(id)
+    T->>DB: claim: FOR UPDATE SKIP LOCKED, pending and due → attempts+1, lease
+    alt channel slack
+        T->>SL: send
+        SL-->>T: ok / RetryableNotifierError / PermanentNotifierError
+    else channel email
+        T->>EM: send → owners + admins of THIS shop (BCC)
+        EM-->>T: recipients / NoRecipients / error
+    end
+    alt ok
+        T->>DB: sent, sent_at, recipients
+    else retryable and attempts < max
+        T->>DB: next_attempt_at = backoff, last_error (redacted)
+        T->>Q: send_notification(id) with eta
+    else permanent or out of attempts
+        T->>DB: failed
     end
 ```

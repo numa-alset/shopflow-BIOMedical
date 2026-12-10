@@ -69,6 +69,26 @@ still shown as `out_of_stock`, but no alert is opened, so first syncs don't floo
 - `manage.py refresh_stock_alerts --shop-id N | --all` opens alerts for variants that were
   already low before alerts existed.
 
+### Notifications (V2-18)
+
+`apps/notifications` tells people when something needs them, over Slack and e-mail.
+
+- **Outbox**: `notify()` writes one `Notification` per routed channel inside the caller's
+  transaction; after commit, `notifications.send_notification` is enqueued. A unique
+  `(channel, dedupe_key)` means each fact is sent once per channel.
+- **Routing**: defaults per event type in `events.DEFAULT_CHANNELS`; e-mail only from
+  `NOTIFICATION_EMAIL_MIN_SEVERITY` (`warning`) up; `NotificationRoute` overrides per shop.
+  Channels that aren't configured get no rows.
+- **Adapters**: `SlackNotifier` (incoming webhook or bot token) and `EmailNotifier` (Django
+  e-mail → the shop's active owners/admins, BCC). Both raise typed errors: retryable,
+  permanent, or no recipients.
+- **Sending**: claim with `SKIP LOCKED` and a lease, send, `sent`; retryable errors back off
+  (60 s × 2^n, max 1 h) up to 5 attempts, then `failed`; permanent errors `failed` at once.
+- **Producers**: the Beat job `notifications.dispatch_due` (60 s) drains the alert and
+  reconciliation outboxes and re-sends lost messages; the worker reports dead webhook events;
+  shop services report connection errors (once per day) and uninstalls. `safe_notify()` keeps
+  any notification problem away from webhook processing.
+
 ## Shopify integration
 
 **Auth.** Client-credentials grant per shop. The token and expiry are stored on the `Shop`,

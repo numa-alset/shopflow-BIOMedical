@@ -244,6 +244,9 @@ def _claim_locked(event, now):
                     f"Last error: {event.last_error or 'none'}"
                 ),
             )
+            from apps.notifications.services import notify_webhook_dead
+
+            notify_webhook_dead(event)
             return None
         return _reclaim(event, now)
     return mark_processing(event)

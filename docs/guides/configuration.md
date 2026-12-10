@@ -106,6 +106,33 @@ A test (`apps/common/test_celery.py`) fails if the two "must stay" rules are bro
 | `CUSTOMER_DATA_RETENTION_DAYS` | `365` | orders and stored order payloads older than this are anonymised by `apply_customer_data_retention` |
 | `PRIVACY_EXPORT_RETENTION_DAYS` | `30` | data-request exports are cleared after this |
 
+## Notifications (V2-18)
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `SLACK_WEBHOOK_URL` | empty | Slack incoming webhook, must be `https://`. Secret |
+| `SLACK_BOT_TOKEN` | empty | bot token (`xoxb-…`); wins over the webhook. Secret |
+| `SLACK_CHANNEL` | empty | channel for the bot token, e.g. `#shopflow-alerts` |
+| `NOTIFICATION_EMAIL_MIN_SEVERITY` | `warning` | `info`, `warning` or `critical`; per-shop overrides in `NotificationRoute` |
+| `NOTIFICATION_MAX_ATTEMPTS` | `5` | then `failed` |
+| `NOTIFICATION_RETRY_BASE_SECONDS` | `60` | backoff `base × 2^(n-1)` with jitter |
+| `NOTIFICATION_RETRY_MAX_SECONDS` | `3600` | must stay below `CELERY_BROKER_VISIBILITY_TIMEOUT` |
+| `NOTIFICATION_SEND_LEASE_SECONDS` | `300` | a claimed message whose worker died is retried after this |
+| `NOTIFICATION_HTTP_CONNECT_TIMEOUT_SECONDS` / `_READ_TIMEOUT_SECONDS` | `5` / `10` | Slack HTTP |
+
+No Slack variable set = no Slack messages (no rows are created for Slack).
+
+## E-mail
+
+| Variable | Dev default | Production default |
+| --- | --- | --- |
+| `DJANGO_EMAIL_BACKEND` | `django.core.mail.backends.console.EmailBackend` | `django.core.mail.backends.smtp.EmailBackend` |
+| `EMAIL_HOST` / `EMAIL_PORT` | `localhost` / `587` | your SMTP server |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | empty | SMTP login (password is a secret) |
+| `EMAIL_USE_TLS` / `EMAIL_USE_SSL` | `true` / `false` | |
+| `EMAIL_TIMEOUT` | `10` | seconds |
+| `DEFAULT_FROM_EMAIL` | `ShopFlow <shopflow@localhost>` | e.g. `ShopFlow <alerts@example.com>` |
+
 ## Sentry
 
 | Variable | Default | Notes |

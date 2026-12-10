@@ -236,6 +236,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shopify.apply_customer_data_retention",
         "schedule": crontab(hour=4, minute=0),
     },
+    # Notifications (V2-18): collect alert/reconciliation outboxes, re-send lost messages.
+    "notifications-dispatch": {
+        "task": "notifications.dispatch_due",
+        "schedule": 60.0,
+    },
     # The database row is the outbox (V2-15): re-send what lost its message.
     "webhook-sweeper": {
         "task": "shopify.requeue_due_events",
@@ -317,3 +322,40 @@ def configure_sentry():
         release=SENTRY_RELEASE,
         traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
     )
+
+# Notifications (V2-18). Slack: incoming webhook URL, or a bot token + channel (the token
+# wins). Both are secrets: environment only, never logged.
+SLACK_WEBHOOK_URL = os.getenv("SLACK_WEBHOOK_URL", "")
+SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN", "")
+SLACK_CHANNEL = os.getenv("SLACK_CHANNEL", "")
+# E-mail goes to the shop's owners and admins when the severity is at least this
+# (per-shop overrides: NotificationRoute).
+NOTIFICATION_EMAIL_MIN_SEVERITY = os.getenv("NOTIFICATION_EMAIL_MIN_SEVERITY", "warning")
+if NOTIFICATION_EMAIL_MIN_SEVERITY not in {"info", "warning", "critical"}:
+    raise ImproperlyConfigured("NOTIFICATION_EMAIL_MIN_SEVERITY must be info, warning or critical.")
+if SLACK_WEBHOOK_URL and not SLACK_WEBHOOK_URL.startswith("https://"):
+    raise ImproperlyConfigured("SLACK_WEBHOOK_URL must be an https:// URL.")
+NOTIFICATION_MAX_ATTEMPTS = int(os.getenv("NOTIFICATION_MAX_ATTEMPTS", "5"))
+NOTIFICATION_RETRY_BASE_SECONDS = int(os.getenv("NOTIFICATION_RETRY_BASE_SECONDS", "60"))
+# Must stay below CELERY_BROKER_VISIBILITY_TIMEOUT (a test checks it).
+NOTIFICATION_RETRY_MAX_SECONDS = int(os.getenv("NOTIFICATION_RETRY_MAX_SECONDS", "3600"))
+# A claimed notification whose worker died is picked up again after this.
+NOTIFICATION_SEND_LEASE_SECONDS = int(os.getenv("NOTIFICATION_SEND_LEASE_SECONDS", "300"))
+NOTIFICATION_HTTP_CONNECT_TIMEOUT_SECONDS = float(
+    os.getenv("NOTIFICATION_HTTP_CONNECT_TIMEOUT_SECONDS", "5")
+)
+NOTIFICATION_HTTP_READ_TIMEOUT_SECONDS = float(
+    os.getenv("NOTIFICATION_HTTP_READ_TIMEOUT_SECONDS", "10")
+)
+
+# E-mail (V2-18). Development prints mails to the console; production uses SMTP.
+EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in {"1", "true", "yes"}
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() in {"1", "true", "yes"}
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "ShopFlow <shopflow@localhost>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL

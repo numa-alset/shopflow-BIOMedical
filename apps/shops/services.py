@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
+from apps.notifications.services import notify_shop_connection_error, notify_shop_uninstalled
 
 from .models import Shop, ShopMembership
 
@@ -42,6 +43,7 @@ def check_shop_connection(shop, client=None, *, actor=None):
     except (ShopifyAPIError, ImproperlyConfigured) as error:
         _record_status(shop, Shop.ShopifyConnectionStatus.ERROR, str(error))
         _audit_connection_test(shop, actor, before, succeeded=False)
+        notify_shop_connection_error(shop, error)
         logger.warning("Shopify health check failed: shop=%s", shop.domain)
         raise
 
@@ -144,6 +146,7 @@ def uninstall_shop(shop):
         before=before,
         after={"is_active": shop.is_active, **_connection_state(shop)},
     )
+    notify_shop_uninstalled(shop)
     logger.warning("Shopify app uninstalled: shop=%s is now inactive", shop.domain)
     return shop
 
