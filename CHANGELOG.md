@@ -19,6 +19,10 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Documentation set (V2-35): `docs/README.md` index; architecture overview (C4 context, containers,
+  components, deployment), ER + UML class diagrams, 13 sequence diagrams, 8 state machines;
+  guides for local development, testing, deployment and configuration; one page per finished
+  V2 task in `docs/tasks/`; `.env.development` and `.env.docker.development` templates.
 - Asynchronous webhook processing (V2-15): the receiver sends a Celery message after commit;
   the task claims the event first, so duplicates are harmless; retries are scheduled for V2-13's
   `next_attempt_at`; a sweeper re-sends lost messages every minute.

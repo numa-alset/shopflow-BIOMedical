@@ -10,6 +10,7 @@ doesn't have — **minimum stock per variant**, **low-stock detection**, and a
 Built for the "Nordlicht Supply" backend assignment and extended in V2 with
 multi-shop support, hardened security, and encrypted per-shop credentials.
 
+- **Documentation index: [`docs/README.md`](docs/README.md)** — local setup, testing, deployment, configuration, architecture + UML, one page per V2 task
 - Architecture and design decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - V2 progress, review findings, and roadmap: [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md)
 - Change history: [`CHANGELOG.md`](CHANGELOG.md)
@@ -38,7 +39,7 @@ multi-shop support, hardened security, and encrypted per-shop credentials.
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env                 # Windows: copy .env.example .env
+cp .env.development .env             # Windows: copy .env.development .env
 
 python manage.py migrate
 python manage.py seed_demo_data --username demo --password 'Demo-pass-123'
@@ -79,7 +80,8 @@ curl -X POST http://127.0.0.1:8000/api/shopify/webhooks/ \
   -H 'X-Shopify-Webhook-Id: demo-1' \
   -d "$BODY"
 
-python manage.py process_shopify_webhooks
+# .env.development processes it right away (CELERY_TASK_ALWAYS_EAGER=true).
+# With Celery off and eager off, run: python manage.py process_shopify_webhooks
 ```
 
 Send the same request again: the response says `"duplicate": true` and no second order is created.
@@ -178,7 +180,7 @@ Products are read-only on purpose: they are created and edited in Shopify.
 python manage.py test
 ```
 
-88 tests cover stock-status rules, sync mapping and validation, order idempotency,
+417 tests cover stock-status rules, sync mapping and validation, order idempotency,
 webhook HMAC and deduplication, tenant isolation, permissions, credential encryption,
 and production settings guards. Shopify is mocked at the HTTP boundary. Live tests
 against a development store run only when `RUN_SHOPIFY_INTEGRATION_TESTS=1`.
@@ -213,13 +215,13 @@ apps/
   events/ notifications/   placeholders for planned V2 work
 config/       settings (base/development/production), urls, pagination
 frontend/     React + Vite dashboard
-docs/         architecture and roadmap
+docs/         architecture, UML, guides, per-task docs, runbooks (start at docs/README.md)
 ```
 
 ## Docker
 
 ```bash
-cp .env.example .env      # fill in secrets; DJANGO_ALLOWED_HOSTS=localhost for local use
+cp .env.docker.development .env   # local values; for a server start from .env.example
 docker compose up --build # db + redis → migrate (once) → web (gunicorn :8000),
                           # celery_worker (webhooks + scheduled jobs) and celery_beat
 ```
