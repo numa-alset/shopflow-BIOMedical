@@ -117,8 +117,14 @@ SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "production").strip()
 
 configure_sentry()
 
-# The API description is for signed-in users only (V2-19).
+# The API description is for signed-in users only (V2-19). A browser can't send a
+# JWT when opening /api/docs/, so the docs also accept the Django admin session:
+# sign in at /admin/ first. The API endpoints themselves stay JWT-only.
 SPECTACULAR_SETTINGS = {
     **SPECTACULAR_SETTINGS,  # noqa: F405
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+    "SERVE_AUTHENTICATION": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
 }
