@@ -3,6 +3,7 @@ import logging
 from celery import shared_task
 
 from apps.shopify.services import webhook_events
+from apps.shopify.services.privacy import apply_retention
 from apps.shopify.services.reconciliation import reconcile_inventory
 from apps.shopify.services.webhook_dispatch import enqueue_event
 from apps.shopify.services.webhook_subscriptions import sync_all_shops
@@ -63,3 +64,17 @@ def reconcile_inventory_shop(shop_id):
     if shop is None:
         return  # shop was uninstalled since the job was queued
     reconcile_inventory(shop)  # stores a ReconciliationRun, never raises for Shopify errors
+
+
+@shared_task(name="shopify.apply_customer_data_retention")
+def apply_customer_data_retention():
+    """Daily GDPR retention (V2-29): anonymise old orders and payloads, clear old exports.
+
+    Idempotent: a second run the same day changes nothing.
+    """
+    result = apply_retention()
+    logger.info(
+        "Customer data retention: %s order(s), %s payload(s), %s export(s)",
+        result["orders"], result["payloads"], result["exports"],
+    )
+    return result

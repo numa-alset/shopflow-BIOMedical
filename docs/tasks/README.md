@@ -49,7 +49,7 @@ Ordered by batch, in the order they were built.
 | V2-08 | Minimum-stock metafield in Shopify | archived / V3 | `ProductVariant.minimum_stock` stays local |
 | V2-22 | Order lifecycle sync (updated, cancelled, fulfilled) | archived / V3 | only `orders/create` today |
 | V2-30 | Database backups and tested restore | archived / V3 | interim `pg_dump` cron in the deployment guide |
-| V2-31 | Data retention and cleanup jobs | archived / V3 | `apply_customer_data_retention` must run by cron until then |
+| V2-31 | Data retention and cleanup jobs | archived / V3 | GDPR retention already runs daily from Beat; purging old webhook events / logs is left |
 | V2-32 | Encryption key rotation for Shopify tokens | archived / V3 | losing/changing the key forces reconnects |
 | V2-33 | JWT rotation, blacklist, logout | archived / V3 | refresh tokens can't be revoked yet |
 | V2-35 | Developer docs and runbooks | this documentation set | |

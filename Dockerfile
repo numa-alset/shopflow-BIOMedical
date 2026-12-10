@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# ShopFlow backend image (V2-27): web (gunicorn) and webhook worker share it.
+# ShopFlow backend image (V2-27): web (gunicorn), Celery worker and Beat share it.
 
 FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -43,6 +43,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"
 
-# Web by default. The worker runs: python manage.py process_shopify_webhooks --watch
+# Web by default. Other roles use the same image with another command:
+#   worker: celery -A config worker -l info -Q default,webhooks,sync,notifications
+#   beat:   celery -A config beat -l info --schedule=/tmp/celerybeat-schedule (exactly one)
 # Migrations are a separate release step: python manage.py migrate --noinput
 CMD ["gunicorn", "config.wsgi:application", "--config", "gunicorn.conf.py"]
