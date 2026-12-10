@@ -7,7 +7,8 @@ whichever path picked it up.
 The event must already be claimed (status ``processing``, see
 ``webhook_events.claim_event`` / ``claim_due_events``). Its handler writes and
 ``succeeded`` commit together; on failure everything the handler wrote is
-rolled back and V2-13's retry policy decides: ``retry`` or ``dead``.
+rolled back and V2-13's retry policy decides: ``retry`` (with a message
+scheduled for ``next_attempt_at``) or ``dead``.
 """
 
 import logging
@@ -19,6 +20,7 @@ from django.db import transaction
 from apps.common.log_context import bind_log_context
 from apps.shopify.models import WebhookEventStatus
 from apps.shopify.services import retry_policy, webhook_events
+from apps.shopify.services.webhook_dispatch import enqueue_event
 from apps.shopify.webhooks.handlers import process_webhook_event
 
 logger = logging.getLogger(__name__)
@@ -88,11 +90,21 @@ def record_failure(event, error, started):
 
     retry_at = retry_policy.next_attempt_at(event.attempts)
     webhook_events.mark_retry(event, error=error, retry_at=retry_at)
+    schedule_retry(event.pk, retry_at)
     logger.warning(
         "Webhook event failed, retry scheduled",
         extra={"outcome": RETRY, "retry_at": retry_at.isoformat(), **timing},
     )
     return RETRY
+
+
+def schedule_retry(event_id, retry_at):
+    """Send the next attempt's message for ``retry_at``, once the retry status is saved.
+
+    Celery is only the alarm clock: V2-13 chose the time. If the message is lost (or
+    arrives a little early and finds the event not due yet), the sweeper sends it again.
+    """
+    transaction.on_commit(lambda: enqueue_event(event_id, eta=retry_at))
 
 
 def _elapsed_ms(started):

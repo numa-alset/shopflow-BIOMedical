@@ -2,6 +2,7 @@ import json
 import logging
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_datetime
@@ -12,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.shopify.models import ShopifyWebhookEvent
+from apps.shopify.services.webhook_dispatch import enqueue_event
 from apps.shopify.services.webhook_security import (
     verify_shopify_webhook,
 )
@@ -121,6 +123,10 @@ def shopify_webhook_receiver(request):
     }
     if created:
         logger.info("Shopify webhook stored", extra=log_fields)
+        # After commit, so the worker never looks for a row that isn't saved yet (V2-15).
+        # Never fails the request: if Redis is down, the sweeper sends it later.
+        event_id = event.pk
+        transaction.on_commit(lambda: enqueue_event(event_id))
     else:
         logger.info("Duplicate Shopify webhook ignored", extra=log_fields)
 

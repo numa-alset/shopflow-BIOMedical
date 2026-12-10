@@ -76,6 +76,10 @@ class SafetyLimitTests(SimpleTestCase):
             settings.SHOPIFY_WEBHOOK_RETRY_MAX_SECONDS,
         )
 
+    def test_publishing_fails_fast_when_redis_is_down(self):
+        # The webhook receiver publishes inside the request (V2-15): no connection retries.
+        self.assertEqual(settings.CELERY_BROKER_TRANSPORT_OPTIONS["max_retries"], 0)
+
     def test_at_least_once_settings(self):
         conf = celery_app.conf
         self.assertTrue(conf.task_acks_late)

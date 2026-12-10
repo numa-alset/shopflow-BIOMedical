@@ -220,8 +220,8 @@ docs/         architecture and roadmap
 
 ```bash
 cp .env.example .env      # fill in secrets; DJANGO_ALLOWED_HOSTS=localhost for local use
-docker compose up --build # db + redis → migrate (once) → web (gunicorn :8000), webhook worker,
-                          # celery_worker and celery_beat
+docker compose up --build # db + redis → migrate (once) → web (gunicorn :8000),
+                          # celery_worker (webhooks + scheduled jobs) and celery_beat
 ```
 
 Health checks: `/healthz` (process up) and `/readyz` (database reachable, migrations applied).
@@ -229,8 +229,9 @@ See [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) for building, releasing
 
 ## Background tasks (Celery)
 
-Scheduled jobs (nightly inventory reconciliation, daily webhook subscription sync) run on Celery
-with Redis as the broker. Docker Compose starts everything. Without Docker:
+Webhook processing and scheduled jobs (nightly inventory reconciliation, daily webhook
+subscription sync, the webhook sweeper) run on Celery with Redis as the broker. The receiver saves
+each event and sends a message after commit; a worker processes it within about a second. Docker Compose starts everything. Without Docker:
 
 ```bash
 redis-server                                   # or: docker run -p 6379:6379 redis:7-alpine
@@ -242,6 +243,8 @@ celery -A config inspect ping                  # health check: every worker answ
 On Windows add `--pool=solo` to the worker. `CELERY_TASK_ALWAYS_EAGER=true` runs tasks inside
 the calling process without Redis: development only (production refuses it). Tests always run
 eagerly, so they need no Redis.
+
+Without Celery, `python manage.py process_shopify_webhooks --watch` still processes webhooks (fallback).
 
 ## Known limitations
 

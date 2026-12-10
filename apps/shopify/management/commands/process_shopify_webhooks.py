@@ -1,4 +1,6 @@
 # python manage.py process_shopify_webhooks --watch
+# Fallback only (V2-15): Celery processes webhooks normally. Both paths claim events the
+# same way (V2-12), so running this next to Celery never processes an event twice.
 import time
 
 from django.core.management.base import BaseCommand
@@ -8,7 +10,10 @@ from apps.shopify.services.webhook_worker import DEAD, RETRY, run_claimed_event
 
 
 class Command(BaseCommand):
-    help = "Process due Shopify webhook events (pending, or retries whose time has come)."
+    help = (
+        "Fallback when Celery is unavailable: process due Shopify webhook events "
+        "(pending, retries whose time has come) in a loop. Safe to run next to Celery workers."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(

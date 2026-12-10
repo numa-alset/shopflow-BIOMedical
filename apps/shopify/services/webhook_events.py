@@ -130,6 +130,11 @@ def requeue(event, *, actor=None):
             before=before,
             after={"status": event.status, "attempts": event.attempts, "topic": event.topic},
         )
+        # Process it now instead of waiting for the sweeper (V2-15).
+        from apps.shopify.services.webhook_dispatch import enqueue_event
+
+        event_id = event.pk
+        transaction.on_commit(lambda: enqueue_event(event_id))
     return event
 
 
@@ -148,19 +153,23 @@ def _lease_cutoff(now):
     return now - timedelta(seconds=settings.SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS)
 
 
+def _due_filter(now):
+    """Pending, a retry whose time has come, or processing past its lease (worker died)."""
+    stuck = Q(status=S.PROCESSING) & (
+        Q(started_at__lt=_lease_cutoff(now)) | Q(started_at__isnull=True)
+    )
+    return Q(status=S.PENDING) | Q(status=S.RETRY, next_attempt_at__lte=now) | stuck
+
+
 def lockable_due_events(now):
     """Due events, row-locked, skipping rows another transaction already holds.
 
     Must be evaluated inside ``transaction.atomic()``. Due means: pending, a retry
     whose time has come, or processing past its lease (the worker died).
     """
-    stuck = Q(status=S.PROCESSING) & (
-        Q(started_at__lt=_lease_cutoff(now)) | Q(started_at__isnull=True)
-    )
-    due = Q(status=S.PENDING) | Q(status=S.RETRY, next_attempt_at__lte=now) | stuck
     return (
         ShopifyWebhookEvent.objects.select_for_update(skip_locked=True)
-        .filter(due)
+        .filter(_due_filter(now))
         .order_by("received_at", "pk")
     )
 
@@ -184,23 +193,57 @@ def claim_due_events(*, limit=10, now=None):
     """
     now = now or timezone.now()
     with transaction.atomic():
-        events = []
-        for event in lockable_due_events(now)[:limit]:
-            if event.status == S.PROCESSING:
-                if retry_policy.attempts_exhausted(event.attempts):
-                    # Crashed or timed out on its last attempt: stop here, or a
-                    # worker that dies on this event would loop forever.
-                    mark_dead(
-                        event,
-                        error=(
-                            f"Abandoned in processing after {event.attempts} attempts "
-                            "(worker crashed or exceeded the processing timeout). "
-                            f"Last error: {event.last_error or 'none'}"
-                        ),
-                    )
-                    continue
-                _reclaim(event, now)
-            else:
-                mark_processing(event)
-            events.append(event)
-    return events
+        claimed = (_claim_locked(event, now) for event in lockable_due_events(now)[:limit])
+        return [event for event in claimed if event is not None]
+
+
+def claim_event(event_id, *, now=None):
+    """Lock and claim one event if it is due (V2-15). Returns it, or None.
+
+    None means: not due (succeeded, dead, a retry whose time hasn't come), locked by
+    another worker right now, or gone. That is what makes a duplicate Celery message
+    harmless: the second copy claims nothing and stops.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        event = lockable_due_events(now).filter(pk=event_id).first()
+        if event is None:
+            return None
+        return _claim_locked(event, now)
+
+
+def due_event_ids(*, now=None, grace_seconds=60, limit=500):
+    """IDs of due events that may have no message on the way, oldest first (V2-15 sweeper).
+
+    Events that only just arrived or only just became due are left out for
+    ``grace_seconds``: their own message (receiver, retry alarm) is probably on its
+    way. Not locked; whoever processes the event claims it first.
+    """
+    now = now or timezone.now()
+    grace = now - timedelta(seconds=grace_seconds)
+    return list(
+        ShopifyWebhookEvent.objects.filter(_due_filter(now))
+        .exclude(status=S.PENDING, received_at__gt=grace)
+        .exclude(status=S.RETRY, next_attempt_at__gt=grace)
+        .order_by("received_at", "pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+
+
+def _claim_locked(event, now):
+    """Claim a due event whose row this transaction holds locked. None if it went dead."""
+    if event.status == S.PROCESSING:
+        if retry_policy.attempts_exhausted(event.attempts):
+            # Crashed or timed out on its last attempt: stop here, or a
+            # worker that dies on this event would loop forever.
+            mark_dead(
+                event,
+                error=(
+                    f"Abandoned in processing after {event.attempts} attempts "
+                    "(worker crashed or exceeded the processing timeout). "
+                    f"Last error: {event.last_error or 'none'}"
+                ),
+            )
+            return None
+        return _reclaim(event, now)
+    return mark_processing(event)

@@ -1,8 +1,44 @@
+import logging
+
 from celery import shared_task
 
+from apps.shopify.services import webhook_events
 from apps.shopify.services.reconciliation import reconcile_inventory
+from apps.shopify.services.webhook_dispatch import enqueue_event
 from apps.shopify.services.webhook_subscriptions import sync_all_shops
+from apps.shopify.services.webhook_worker import run_claimed_event
 from apps.shops.models import Shop
+
+logger = logging.getLogger(__name__)
+
+SKIPPED = "skipped"
+
+
+@shared_task(name="shopify.process_webhook_event")
+def process_webhook_event_task(event_id):
+    """Process one webhook event (V2-15). Safe to receive twice.
+
+    The claim (V2-12) is the first step: a duplicate message, an early retry alarm or
+    an event another worker holds claims nothing and stops. Retries follow V2-13's
+    ``next_attempt_at``, never Celery's own retry counter.
+    """
+    event = webhook_events.claim_event(event_id)
+    if event is None:
+        logger.info("Webhook event %s not claimable, skipped", event_id)
+        return SKIPPED
+    return run_claimed_event(event)
+
+
+@shared_task(name="shopify.requeue_due_events")
+def requeue_due_events():
+    """Sweeper (V2-15, every minute): re-send messages for due events that may have lost
+    theirs (broker down when they arrived, a lost retry alarm, a worker that died)."""
+    event_ids = webhook_events.due_event_ids()
+    for event_id in event_ids:
+        enqueue_event(event_id)
+    if event_ids:
+        logger.info("Sweeper re-sent %s webhook event(s)", len(event_ids))
+    return len(event_ids)
 
 
 @shared_task(name="shopify.sync_webhook_subscriptions_all")

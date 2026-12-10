@@ -6,8 +6,7 @@ One image (`Dockerfile`) runs three roles:
 | --- | --- | --- |
 | **release** | `python manage.py migrate --noinput` | once per deploy, **before** the new web/worker start |
 | **web** | default `CMD`: gunicorn on port 8000 | 1+ behind a TLS-terminating proxy |
-| **worker** | `python manage.py process_shopify_webhooks --watch` | 1+ (safe in parallel, V2-12) |
-| **celery_worker** | `celery -A config worker -Q default,webhooks,sync,notifications` | 1+ |
+| **celery_worker** | `celery -A config worker -Q default,webhooks,sync,notifications` | 1+ (webhooks and scheduled jobs) |
 | **celery_beat** | `celery -A config beat --schedule=/tmp/celerybeat-schedule` | **exactly 1** (two run every job twice) |
 
 Workers and beat need Redis (`CELERY_BROKER_URL`). Restart them on every deploy: a running
@@ -72,10 +71,23 @@ cp .env.example .env   # set POSTGRES_PASSWORD, DJANGO_SECRET_KEY, … (DJANGO_A
 docker compose up --build
 ```
 
-Compose runs `db` → `migrate` (once) → `web` + `worker`. The web service is on
+Compose runs `db` + `redis` → `migrate` (once) → `web`, `celery_worker` and `celery_beat`. The web service is on
 `http://localhost:8000` (`/healthz`, `/readyz`, `/admin/`). Production settings redirect
 plain HTTP to HTTPS. For a local HTTP-only run, set `DJANGO_SECURE_SSL_REDIRECT=false` in
 `.env`. Never do this on a real deployment; `check --deploy` warns about it.
+
+## Redis or Celery down
+
+Webhooks are still accepted, verified and saved: the receiver never waits for Redis
+(`retry=False`), so Shopify keeps getting `200`. Events wait as `pending`.
+
+1. Bring Redis / the workers back. The sweeper (every 60 s) sends a message for every waiting
+   event, up to 500 per run, so the backlog drains on its own.
+2. If Celery stays down for long, run the fallback by hand with the same image:
+   `python manage.py process_shopify_webhooks --watch`. It claims events the same way as the
+   Celery task, so it is safe next to workers that come back.
+3. Check: `celery -A config inspect ping`, and the admin's webhook events filtered by
+   `pending` / `retry` going down.
 
 ## Rollback
 

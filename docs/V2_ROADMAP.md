@@ -32,6 +32,7 @@ recommended order for the rest.
 | V2-23 Inventory reconciliation | In review | `reconcile_inventory` + `ReconciliationRun`, fixes via `record_stock_change`, soft-deletes after a full listing, `attention_reason`, command. Nightly Beat job wired in V2-14. **Left:** sending the notification (V2-18) |
 | V2-09 Low-stock alerts | In review | `InventoryAlert` lifecycle inside `record_stock_change` and minimum-stock changes, one active per (variant, kind), resolved on soft delete, outbox helpers, `refresh_stock_alerts`. **Left for V2-18:** sending the messages |
 | V2-14 Celery, Redis and Beat | In review | four queues routed by task name, at-least-once settings with tested limits, Beat schedule in code (reconciliation 02:30, subscriptions 03:15 UTC), compose `redis` / `celery_worker` / `celery_beat`, Sentry Celery integration, eager tests |
+| V2-15 Async webhook dispatch | In review | receiver enqueues on commit (`retry=False`, never fails the request), task claims first (duplicates skip), retries via V2-13 `next_attempt_at` + `eta`, sweeper every 60 s, replay enqueues, polling command kept as fallback |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

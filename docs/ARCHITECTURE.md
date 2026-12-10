@@ -122,8 +122,8 @@ encrypted with Fernet using `SHOPIFY_TOKEN_ENCRYPTION_KEY` (deliberately separat
 
 **Runtime** (V2-27, [`runbooks/deploy.md`](runbooks/deploy.md)): one Docker image (multi-stage,
 non-root, static files collected at build and served by WhiteNoise) runs these roles:
-`migrate` as a separate release step, `web` (gunicorn, `gunicorn.conf.py`), `worker`
-(`process_shopify_webhooks --watch`), `celery_worker` and exactly one `celery_beat` (V2-14).
+`migrate` as a separate release step, `web` (gunicorn, `gunicorn.conf.py`), `celery_worker`
+(webhooks and scheduled jobs) and exactly one `celery_beat` (V2-14, V2-15).
 `docker-compose.yml` wires them with PostgreSQL and Redis.
 `HealthCheckMiddleware` answers `/healthz` (liveness, no DB) and `/readyz` (DB and
 migrations) first in the middleware stack, so probes skip host validation, the HTTPS
@@ -157,6 +157,7 @@ thin wrappers around services; state lives in the database, so no result backend
   | --- | --- | --- |
   | Inventory reconciliation | `shopify.reconcile_inventory_all` → one `reconcile_inventory_shop` per active, connected shop | 02:30 daily |
   | Webhook subscriptions | `shopify.sync_webhook_subscriptions_all` → `sync_all_shops()` | 03:15 daily |
+  | Webhook sweeper | `shopify.requeue_due_events` (V2-15) | every 60 s |
 
 - Celery keeps the V2-17 logging (`worker_hijack_root_logger = False`); Sentry reports exceptions
   that escape a task (`CeleryIntegration`).
@@ -206,12 +207,35 @@ Shopify ──POST──> /api/shopify/webhooks/
                    2. require topic / shop domain / webhook id headers ──── 400 if missing
                    3. resolve the active Shop by normalized domain ──────── 404 if unknown
                    4. get_or_create(shop, webhook_id) ───────────────────── 200 {duplicate: true|false}
+                   5. new row only: on_commit → enqueue_event(id) ─────── never fails the request
 
-process_shopify_webhooks (worker)
-                   claim due events (FOR UPDATE SKIP LOCKED → processing)
-                   → per event, one transaction: topic handler + mark succeeded
-                   → on failure: roll back handler writes, then retry with backoff or dead
+Celery task shopify.process_webhook_event(id)          (queue "webhooks", V2-15)
+                   claim_event(id): FOR UPDATE SKIP LOCKED, due? → processing; else stop
+                   → one transaction: topic handler + mark succeeded
+                   → on failure: roll back handler writes, then retry or dead (V2-13);
+                     a retry sends the next message for next_attempt_at (eta)
+
+Beat → shopify.requeue_due_events (every 60 s)         the sweeper
+                   due events older than 60 s → enqueue_event(id) again (max 500 per run)
 ```
+
+**Asynchronous dispatch** (V2-15): the database row is the outbox, Celery only carries the nudge.
+
+- The receiver sends the message in `transaction.on_commit`, so a worker never looks for a row
+  that isn't saved yet, and only for a new event (a duplicate delivery sends nothing). It makes
+  no Shopify call and answers in milliseconds.
+- `enqueue_event` publishes with `retry=False` (plus a 2 s broker connect timeout): if Redis is
+  down, the request still answers 200 and the event waits as `pending`.
+- The task claims before it works (`claim_event`), so a duplicate message, an early retry alarm
+  or an event another worker holds claims nothing and returns `skipped`.
+- One retry policy: V2-13 decides `next_attempt_at`; the task never uses Celery's own retries.
+  The next message is scheduled with `eta` after the `retry` status is committed.
+- The sweeper re-sends messages for pending events older than 60 s, retries due for more than
+  60 s, and processing events past their lease. Whatever was lost (broker down, a lost alarm, a
+  dead worker) is processed within about a minute; duplicates are harmless.
+- Replaying a dead event (admin, `replay_webhook_events`) sends its message right away.
+- `process_shopify_webhooks --watch` is kept as a fallback when Celery is unavailable. It uses
+  the same claim and `run_claimed_event`, so it can run next to Celery workers.
 
 **Webhook event lifecycle** (V2-11). `ShopifyWebhookEvent.status`:
 
