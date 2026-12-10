@@ -20,6 +20,9 @@ local_settings.py
 .env
 .env.*
 !.env.example
+# Templates with development-only values (copy to .env; never put real secrets in them).
+!.env.development
+!.env.docker.development
 
 # IDE and editor files
 .vscode/

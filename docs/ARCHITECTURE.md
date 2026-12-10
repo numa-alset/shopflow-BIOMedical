@@ -383,7 +383,7 @@ Generic messages are returned to API clients; details go to logs.
 - JWT auth everywhere except login/refresh and the HMAC-protected webhook.
 - Role-based permissions per shop: staff read, owner/admin write.
 - Registration is restricted to Django staff.
-- Throttling (anon 20/h, user 1000/h).
+- Throttling: login 10/min and token refresh 30/min per client IP, anon 100/h, user 1000/h (V2-26).
 - Production refuses to start without secrets, explicit hosts, Postgres, and the token key; enables
   HTTPS redirect, secure cookies, HSTS, and optionally trusts a proxy's `X-Forwarded-Proto`.
 - No secrets in code; `.env` is git-ignored.

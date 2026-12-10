@@ -62,7 +62,7 @@ HTTPS redirect, need no authentication, and are not request-logged.
 2. `python manage.py sentry_test` (if Sentry is set): the event arrives with the new release.
 3. Send a test webhook from Shopify; the logs show `Shopify webhook stored`, then
    `Webhook event processed` with the same `correlation_id`.
-4. Register webhooks for a new host: `python manage.py register_shopify_webhooks`.
+4. New host or changed `SHOPIFY_WEBHOOK_BASE_URL`: `python manage.py sync_webhook_subscriptions --all`.
 
 ## Local production-like stack
 

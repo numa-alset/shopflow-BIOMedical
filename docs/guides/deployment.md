@@ -1,0 +1,275 @@
+# Deployment
+
+How code gets from a feature branch to production, and how to stand up a new environment.
+The short operational checklist (build → release → start → verify → rollback) is the
+runbook [`../runbooks/deploy.md`](../runbooks/deploy.md); this guide explains the whole picture.
+
+## 1. Environments and branches
+
+| Environment | Branch | Settings | Purpose |
+| --- | --- | --- | --- |
+| Local | any | `config.settings.development` | development, [local guide](local-development.md) |
+| CI | every PR, `staging`, `main` | development (tests) + production (`check --deploy`) | gate for merges |
+| Staging | `staging` | `config.settings.production` | test V2 work with a Shopify development store |
+| Production | `main` / `prod` | `config.settings.production` | real stores |
+
+```mermaid
+flowchart LR
+    f["feature/V2-xx-…"] -->|"PR + green CI"| s["staging"]
+    h["hotfix/main-…"] -->|"PR"| m["main"]
+    s -->|"release PR<br/>after testing"| m
+    m -->|"tag / fast-forward"| p["prod"]
+    s -.->|"deploy"| se["staging env"]
+    p -.->|"deploy"| pe["production env"]
+    m -.->|"merge back"| s
+```
+
+Rules:
+
+- Every change goes through a PR. CI must pass: ruff, checks, missing migrations, tests on
+  PostgreSQL 16, production `check --deploy`, `pip-audit`, Docker build + smoke test.
+- Dependabot opens weekly PRs against `staging`.
+- Hotfixes on `main` are merged back into `staging` right away.
+- Migrations must stay backwards compatible with the version still running (add first,
+  remove in a later release), because the release step runs before the new code serves traffic.
+
+## 2. What an environment needs
+
+| Piece | Minimum | Notes |
+| --- | --- | --- |
+| Container runtime | Docker 24+ with Compose v2, or any platform that runs one image with different commands | Fly.io, Render, ECS, Kubernetes, a VM… |
+| PostgreSQL | 16 | managed service recommended (backups, PITR) |
+| Redis | 7 | broker only, no persistence needed; managed or a container |
+| Reverse proxy | TLS termination, serves the SPA, forwards `/api`, `/admin`, `/static` | Caddy, nginx, a cloud load balancer |
+| Public HTTPS hostname | e.g. `erp.example.com` | Shopify delivers webhooks to it |
+| Shopify custom app | client ID + secret, scopes `read_products`, `read_inventory`, `read_orders` | one app for every connected store (ADR 0001) |
+| Sentry project | optional | DSN |
+
+Processes (one image, four roles):
+
+| Role | Command | Count |
+| --- | --- | --- |
+| release | `python manage.py migrate --noinput` | once per deploy, before the others start |
+| web | image default (`gunicorn config.wsgi:application --config gunicorn.conf.py`) | 1+ |
+| celery_worker | `celery -A config worker -Q default,webhooks,sync,notifications --concurrency=4` | 1+ |
+| celery_beat | `celery -A config beat --schedule=/tmp/celerybeat-schedule` | **exactly 1** |
+
+## 3. Configuration
+
+Start from [`.env.example`](../../.env.example); every variable is explained in
+[`configuration.md`](configuration.md). Production settings **refuse to start** when a required
+value is missing.
+
+Required:
+
+```dotenv
+DJANGO_SECRET_KEY=<50+ random chars>
+SHOPIFY_TOKEN_ENCRYPTION_KEY=<random, different from the secret key; back it up separately>
+DJANGO_ALLOWED_HOSTS=erp.example.com
+DJANGO_CSRF_TRUSTED_ORIGINS=https://erp.example.com
+POSTGRES_DB=shopflow
+POSTGRES_USER=shopflow
+POSTGRES_PASSWORD=<strong>
+POSTGRES_HOST=<db host>
+CELERY_BROKER_URL=redis://<redis host>:6379/0
+SHOPIFY_CLIENT_ID=<app client id>
+SHOPIFY_CLIENT_SECRET=<app client secret>
+SHOPIFY_WEBHOOK_BASE_URL=https://erp.example.com
+```
+
+Behind a reverse proxy (almost always):
+
+```dotenv
+DJANGO_BEHIND_PROXY=true            # trust X-Forwarded-Proto, NUM_PROXIES defaults to 1
+DJANGO_NUM_PROXIES=1                # number of YOUR proxies; wrong values break rate limiting
+GUNICORN_FORWARDED_ALLOW_IPS=<proxy IP or Docker gateway IP>
+```
+
+Recommended: `SENTRY_DSN`, `SENTRY_ENVIRONMENT=staging|production`, `WEB_CONCURRENCY`,
+`CELERY_WORKER_CONCURRENCY`.
+
+Generate secrets:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(50))"   # DJANGO_SECRET_KEY
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # SHOPIFY_TOKEN_ENCRYPTION_KEY
+```
+
+Keep secrets in the platform's secret store (or a `chmod 600` `.env` on the VM), never in git.
+Losing `SHOPIFY_TOKEN_ENCRYPTION_KEY` means every shop must reconnect; rotating it is not
+supported yet (V2-32).
+
+## 4. First deployment on a single VM (Docker Compose + Caddy)
+
+This is the simplest complete setup: one Linux VM, the repository's `docker-compose.yml`
+(PostgreSQL and Redis as containers), Caddy on the host for TLS and the SPA.
+
+### 4.1 Prepare the VM
+
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 caddy git
+sudo usermod -aG docker $USER && newgrp docker
+git clone https://github.com/numa-alset/shopflow-BIOMedical.git /srv/shopflow
+cd /srv/shopflow && git checkout main     # or staging for the staging VM
+```
+
+DNS: point `erp.example.com` at the VM. Open ports 80 and 443 only.
+
+### 4.2 Configure
+
+```bash
+cp .env.example .env && chmod 600 .env
+# fill in section 3; also:
+#   WEB_PORT=127.0.0.1:8000           → gunicorn only reachable from the host (Caddy)
+#   DJANGO_BEHIND_PROXY=true
+#   GUNICORN_FORWARDED_ALLOW_IPS=*    → safe ONLY because the port is bound to 127.0.0.1
+#   POSTGRES_HOST / CELERY_BROKER_URL are set by compose for its own db/redis services
+```
+
+### 4.3 Build and start
+
+```bash
+export GIT_SHA=$(git rev-parse HEAD)     # becomes the image tag and the Sentry release
+docker compose build
+docker compose up -d                     # db, redis → migrate (once) → web, worker, beat
+docker compose ps                        # migrate "exited (0)", the rest healthy
+docker compose exec web python manage.py createsuperuser
+```
+
+### 4.4 Build the dashboard
+
+```bash
+cd frontend && npm ci && npm run build   # → frontend/dist (API base URL defaults to /api)
+sudo mkdir -p /srv/shopflow-web && sudo cp -r dist/* /srv/shopflow-web/
+```
+
+### 4.5 Caddy (`/etc/caddy/Caddyfile`)
+
+The backend has no CORS configuration on purpose: the SPA and the API share one origin.
+
+```caddyfile
+erp.example.com {
+    encode gzip
+
+    @backend path /api/* /admin/* /static/* /healthz /readyz
+    handle @backend {
+        reverse_proxy 127.0.0.1:8000
+    }
+
+    handle {
+        root * /srv/shopflow-web
+        try_files {path} /index.html
+        file_server
+    }
+}
+```
+
+```bash
+sudo systemctl reload caddy              # obtains the TLS certificate automatically
+curl https://erp.example.com/readyz      # {"status": "ok", "detail": "ok"}
+```
+
+(nginx works the same way: `location ~ ^/(api|admin|static)/ { proxy_pass http://127.0.0.1:8000; proxy_set_header X-Forwarded-Proto $scheme; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header Host $host; }`, plus `try_files $uri /index.html` for the SPA.)
+
+### 4.6 Connect the Shopify store
+
+1. `/admin/` → create the **Shop** and your **Shop membership** (`owner`).
+2. Dashboard → Settings → **Test connection**. The first success creates the webhook
+   subscriptions for `SHOPIFY_WEBHOOK_BASE_URL`.
+3. Import the catalog and open alerts for already-low variants:
+
+   ```bash
+   docker compose exec web python manage.py sync_shopify_products --shop-id 1
+   docker compose exec web python manage.py refresh_stock_alerts --shop-id 1
+   ```
+
+4. GDPR compliance webhooks (`customers/data_request`, `customers/redact`, `shop/redact`) are
+   **not** created per shop. Set them once in the app's configuration in the Shopify Dev
+   Dashboard / Partner Dashboard, all pointing at
+   `https://erp.example.com/api/shopify/webhooks/`.
+
+### 4.7 Scheduled jobs outside Celery Beat
+
+Beat runs the sweeper (60 s), reconciliation (02:30 UTC) and the subscription sync
+(03:15 UTC). **Customer data retention is not in Beat yet** (V2-31), so add a cron entry on
+the VM:
+
+```cron
+# /etc/cron.d/shopflow — daily GDPR retention at 04:00
+0 4 * * * deploy cd /srv/shopflow && docker compose exec -T web python manage.py apply_customer_data_retention >> /var/log/shopflow-retention.log 2>&1
+```
+
+### 4.8 Backups (until V2-30)
+
+The compose database lives in the `pgdata` volume. At minimum:
+
+```cron
+30 1 * * * deploy cd /srv/shopflow && docker compose exec -T db pg_dump -U shopflow -Fc shopflow > /srv/backups/shopflow-$(date +\%F).dump
+```
+
+Copy the dumps off the VM, keep `SHOPIFY_TOKEN_ENCRYPTION_KEY` in a separate safe place, and
+test a restore (`pg_restore -d shopflow --clean <file>`) before you rely on it. For real
+production prefer a managed PostgreSQL with point-in-time recovery.
+
+## 5. Routine deployment (new version)
+
+```bash
+cd /srv/shopflow
+git fetch && git checkout <release tag or main> && git pull
+export GIT_SHA=$(git rev-parse HEAD)
+docker compose build
+docker compose run --rm migrate          # release step: migrations first
+docker compose up -d                     # recreates web, worker, beat with the new image
+docker compose ps
+```
+
+Workers keep old code until restarted; `up -d` recreates them because the image changed.
+If the dashboard changed: rebuild `frontend/dist` and copy it again.
+
+### Verify
+
+1. `curl https://erp.example.com/readyz` → `{"status": "ok", ...}`.
+2. `docker compose exec celery_worker celery -A config inspect ping` → `1 node online`.
+3. `docker compose exec web python manage.py sentry_test` (if Sentry is set) → event with the new release.
+4. Change something in the Shopify store: logs show `Shopify webhook stored` and then
+   `Webhook event processed` with the same `correlation_id`.
+5. Admin → Shopify webhook events: no growing `pending` / `retry` backlog, no new `dead`.
+
+### Rollback
+
+```bash
+git checkout <previous tag> && export GIT_SHA=$(git rev-parse HEAD)
+docker compose build && docker compose up -d
+```
+
+If the bad release added a migration that the old code can't live with, first run
+`docker compose run --rm web python manage.py migrate <app> <previous_migration>` with the
+**new** image, then deploy the old one.
+
+## 6. Other platforms
+
+Any platform works if it can run the same image with four commands and a one-off release task:
+
+| Concept | Kubernetes | ECS / Fargate | Fly.io / Render |
+| --- | --- | --- | --- |
+| release | `Job` (or Helm pre-upgrade hook) | one-off task before service update | `release_command` / pre-deploy command |
+| web | `Deployment` + `Service`, readiness `/readyz`, liveness `/healthz` | service behind ALB, target health `/readyz` | web service, health check `/readyz` |
+| worker | `Deployment`, liveness `celery inspect ping` | service, no load balancer | worker / background service |
+| beat | `Deployment` with `replicas: 1`, `strategy: Recreate` | service with desired count 1 | one machine / one instance |
+| secrets | `Secret` | Secrets Manager / SSM | platform secrets |
+
+`/healthz` and `/readyz` answer over plain HTTP from any host (they run before
+`ALLOWED_HOSTS` and the HTTPS redirect), so load balancer probes work without extra config.
+
+## 7. Operations quick reference
+
+| Situation | Action |
+| --- | --- |
+| Dead webhook events | fix the cause, then `replay_webhook_events --all-dead [--topic …]` or the admin action |
+| Redis / Celery down | webhooks are still stored; bring Redis back, the sweeper drains the backlog. Long outage: `process_shopify_webhooks --watch` |
+| Stock looks wrong | `reconcile_inventory --shop-id N`, check the `ReconciliationRun` and `InventoryMovement` history |
+| Webhooks stopped arriving | `sync_webhook_subscriptions --shop-id N`; check `WebhookSubscription` status and `last_error` |
+| Shop shows `error` | read `shopify_last_error`; fix credentials; Test connection again |
+| App uninstalled by mistake | reinstall the app, set the shop `is_active` in admin, Test connection (recreates subscriptions) |
+| Login rate limit hits everyone | `DJANGO_NUM_PROXIES` / `GUNICORN_FORWARDED_ALLOW_IPS` wrong: all clients look like the proxy |
+| Secrets leaked | rotate `DJANGO_SECRET_KEY` (logs everyone out) and the Shopify app secret; the token key can't be rotated yet (V2-32) |
