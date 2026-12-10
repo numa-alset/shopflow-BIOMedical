@@ -29,6 +29,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common import metrics, tracing
 from apps.shops.domain import normalize_shop_domain
 from apps.shops.models import Shop
 
@@ -136,7 +137,7 @@ class ShopifyClient:
         for attempt in range(self.max_retries + 1):
             retries_left = attempt < self.max_retries
             try:
-                response = requests.post(url, headers=headers, timeout=self.timeout, **kwargs)
+                response = self._send(url, what, headers=headers, **kwargs)
             except (requests.Timeout, requests.ConnectionError) as error:
                 if retries_left:
                     time.sleep(self._backoff(attempt))
@@ -171,6 +172,25 @@ class ShopifyClient:
             return response
 
         raise AssertionError("unreachable")  # pragma: no cover
+
+    def _send(self, url, what, *, headers=None, **kwargs):
+        """One HTTP POST, timed and counted (V2-21). Exceptions pass through."""
+        operation = metrics.shopify_operation(what)
+        started = time.monotonic()
+        try:
+            response = requests.post(url, headers=headers, timeout=self.timeout, **kwargs)
+        except requests.RequestException:
+            metrics.safe_inc(metrics.SHOPIFY_REQUESTS, operation=operation, status="error")
+            raise
+        finally:
+            metrics.SHOPIFY_REQUEST_SECONDS.labels(operation=operation).observe(
+                time.monotonic() - started
+            )
+        status = metrics.status_class(response.status_code)
+        metrics.safe_inc(metrics.SHOPIFY_REQUESTS, operation=operation, status=status)
+        if response.status_code == 429:
+            metrics.safe_inc(metrics.SHOPIFY_THROTTLED, operation=operation, kind="http_429")
+        return response
 
     @staticmethod
     def _json(response, what):
@@ -296,7 +316,11 @@ class ShopifyClient:
     # --------------------------------------------------
 
     def graphql(self, query, variables=None):
+        """Run one GraphQL operation (retries, throttling and token refresh included)."""
+        with tracing.span("shopify.graphql", shop_id=self.shop_record.pk):
+            return self._graphql(query, variables)
 
+    def _graphql(self, query, variables=None):
         url = f"{self.base_url}/graphql.json"
         rejected_token = None
 
@@ -342,6 +366,7 @@ class ShopifyClient:
                     if isinstance(error, dict)
                 }
                 if codes == {"THROTTLED"}:
+                    metrics.safe_inc(metrics.SHOPIFY_THROTTLED, operation="graphql", kind="graphql")
                     needed = (self._budget or {}).get("last_cost") or 0
                     wait = self._seconds_until_budget(needed) or self._backoff(attempt)
                     if attempt < self.max_retries and wait <= self.max_retry_wait:

@@ -134,6 +134,19 @@ No Slack variable set = no Slack messages (no rows are created for Slack).
 | `EMAIL_TIMEOUT` | `10` | seconds |
 | `DEFAULT_FROM_EMAIL` | `ShopFlow <shopflow@localhost>` | e.g. `ShopFlow <alerts@example.com>` |
 
+## Metrics and tracing (V2-21)
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `METRICS_ENABLED` | `true` | `/metrics` on the web container |
+| `METRICS_TOKEN` | empty | when set, `/metrics` needs `Authorization: Bearer <token>`; otherwise private/loopback clients only |
+| `METRICS_INCLUDE_STATE` | `true` | event/notification counts and Celery queue depth at scrape time |
+| `CELERY_METRICS_PORT` | `0` (off) | worker metrics port (compose: `9808`) |
+| `PROMETHEUS_MULTIPROC_DIR` | empty | shared directory for multi-process metrics (compose: `/tmp/prometheus`) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | turns OpenTelemetry tracing on (OTLP/HTTP) |
+| `OTEL_SERVICE_NAME` | `shopflow` | compose: `shopflow-web` / `shopflow-worker` |
+| `SHOPFLOW_TRACING_CONSOLE` | — | `1` prints spans to the log (local debugging) |
+
 ## Sentry
 
 | Variable | Default | Notes |

@@ -11,6 +11,7 @@ Start here. Everything is Markdown with Mermaid diagrams, so GitHub renders it i
 | deploy staging or production | [guides/deployment.md](guides/deployment.md), then the checklist [runbooks/deploy.md](runbooks/deploy.md) |
 | know what an env variable does | [guides/configuration.md](guides/configuration.md) |
 | use the management API (events, notifications, alerts…) | [guides/management-api.md](guides/management-api.md), live at `/api/docs/` |
+| see metrics, traces, the Grafana dashboard and alert rules | [guides/monitoring.md](guides/monitoring.md) |
 | understand the system | [architecture/overview.md](architecture/overview.md) |
 | see the database / classes | [architecture/data-model.md](architecture/data-model.md) |
 | follow a webhook, a sync or a login step by step | [architecture/sequences.md](architecture/sequences.md) |
@@ -36,7 +37,8 @@ docs/
 │   ├── testing.md                suite, PostgreSQL, CI checks, manual scenarios
 │   ├── deployment.md             environments, first deploy, routine deploy, rollback, ops
 │   ├── configuration.md          every environment variable
-│   └── management-api.md         /api/manage/ endpoints, roles, examples
+│   ├── management-api.md         /api/manage/ endpoints, roles, examples
+│   └── monitoring.md             Prometheus metrics, OpenTelemetry, Grafana, alert rules
 ├── tasks/                        one page per finished V2 task + index
 ├── runbooks/deploy.md            short deploy checklist
 ├── adr/0001-shop-connection-model.md

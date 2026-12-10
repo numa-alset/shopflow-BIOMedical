@@ -18,7 +18,15 @@
 - Product selectors and `OrderSyncService` require a shop.
 - Connection-test errors return generic messages.
 
+### Removed
+- Empty placeholder app `apps.events` (replaced by `apps.management`, V2-19).
+
 ### Added
+- Monitoring (V2-21): Prometheus metrics at `/metrics` (webhooks received/processed,
+  processing time, Shopify requests/latency/throttling, notifications, plus state gauges for
+  events, notifications and Celery queue depth) and a worker metrics endpoint; opt-in
+  OpenTelemetry tracing (Django, Celery, requests) with correlation IDs; Grafana dashboard,
+  Prometheus alert rules and a `monitoring` Compose profile in `deploy/monitoring/`.
 - Management API (V2-19) under `/api/manage/`: webhook events (filters, stats, dead-letter
   view, single and bulk replay), notifications (resend, routing), webhook subscriptions
   (health, sync now), alerts and minimum stock, reconciliation (history, run now), shop

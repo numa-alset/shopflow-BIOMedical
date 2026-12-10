@@ -98,6 +98,18 @@ the audit log. Views are thin wrappers over the same audited services the admin 
 use. Reads need shop membership, writes `owner`/`admin`. OpenAPI via drf-spectacular at
 `/api/schema/` (Swagger UI `/api/docs/`). Reference: [guides/management-api.md](guides/management-api.md).
 
+### Monitoring (V2-21)
+
+Prometheus metrics in `apps/common/metrics.py`: counters and histograms where things happen
+(receiver, worker, Shopify client, notification sender), and state gauges read from
+PostgreSQL/Redis at scrape time (events and notifications per status, Celery queue depth).
+`/metrics` is answered by middleware before host checks and the HTTPS redirect, for
+private-network clients or with `METRICS_TOKEN`. Multi-process servers share
+`PROMETHEUS_MULTIPROC_DIR`; the worker serves its own endpoint. OpenTelemetry tracing is
+opt-in (`OTEL_EXPORTER_OTLP_ENDPOINT`) and links receiver → Celery → Shopify → notification
+with `shopflow.correlation_id`. Dashboard and alert rules: `deploy/monitoring/`, guide:
+[guides/monitoring.md](guides/monitoring.md).
+
 ## Shopify integration
 
 **Auth.** Client-credentials grant per shop. The token and expiry are stored on the `Shop`,

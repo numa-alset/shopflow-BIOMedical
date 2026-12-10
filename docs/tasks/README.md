@@ -38,6 +38,7 @@ Ordered by batch, in the order they were built.
 | [V2-09](V2-09.md) | Build low-stock alert lifecycle | b7 ops | #21 |
 | [V2-18](V2-18.md) | Build notification adapters (Slack + admin email) | b7 ops | branch |
 | [V2-19](V2-19.md) | Build management APIs (events, notifications, subscriptions, alerts) | b7 ops | branch |
+| [V2-21](V2-21.md) | Add monitoring, metrics, and tracing | b7 ops | branch |
 | V2-35 | Developer docs and runbooks (this documentation) | b7 ops | #25 |
 
 25 tasks. Test suite: 71 tests at the start of V2 → **417** now.
@@ -46,7 +47,6 @@ Ordered by batch, in the order they were built.
 
 | Task | Title | Status | Notes |
 | --- | --- | --- | --- |
-| V2-21 | Monitoring, metrics and tracing | to do | `SENTRY_TRACES_SAMPLE_RATE`, request/correlation IDs in place |
 | V2-08 | Minimum-stock metafield in Shopify | archived / V3 | `ProductVariant.minimum_stock` stays local |
 | V2-22 | Order lifecycle sync (updated, cancelled, fulfilled) | archived / V3 | only `orders/create` today |
 | V2-30 | Database backups and tested restore | archived / V3 | interim `pg_dump` cron in the deployment guide |
@@ -66,5 +66,6 @@ flowchart LR
     b4 --> b6["b6<br/>V2-20 audit"]
     b3 --> b6
     b6 --> b5["b5 async<br/>V2-16 · 23 · 09 · 14 · 15"]
-    b5 --> next["next<br/>V2-18 · 19 · 21"]
+    b5 --> b7["b7 ops<br/>V2-18 · 19 · 21 · 35"]
+    b7 --> rel["release v2.0.0"]
 ```

@@ -151,6 +151,7 @@ The backend has no CORS configuration on purpose: the SPA and the API share one 
 erp.example.com {
     encode gzip
 
+    # /metrics is deliberately NOT forwarded: Prometheus scrapes the container directly.
     @backend path /api/* /admin/* /static/* /healthz /readyz
     handle @backend {
         reverse_proxy 127.0.0.1:8000

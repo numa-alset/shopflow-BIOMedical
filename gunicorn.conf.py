@@ -23,3 +23,21 @@ loglevel = os.getenv("GUNICORN_LOG_LEVEL", "info")
 
 # Trust X-Forwarded-* only from the reverse proxy in front of the container.
 forwarded_allow_ips = os.getenv("GUNICORN_FORWARDED_ALLOW_IPS", "127.0.0.1")
+
+
+# Metrics (V2-21): with PROMETHEUS_MULTIPROC_DIR, every worker writes its metrics to shared
+# files that /metrics merges. Start clean, and drop a dead worker's live gauges.
+def on_starting(server):
+    path = os.getenv("PROMETHEUS_MULTIPROC_DIR")
+    if path:
+        os.makedirs(path, exist_ok=True)
+        for name in os.listdir(path):
+            if name.endswith(".db"):
+                os.remove(os.path.join(path, name))
+
+
+def child_exit(server, worker):
+    if os.getenv("PROMETHEUS_MULTIPROC_DIR"):
+        from prometheus_client import multiprocess
+
+        multiprocess.mark_process_dead(worker.pid)

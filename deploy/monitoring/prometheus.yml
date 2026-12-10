@@ -1,0 +1,22 @@
+# Prometheus for ShopFlow (V2-21). Used by `docker compose --profile monitoring up`;
+# copy the scrape jobs into your own Prometheus for a real deployment.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Web: request-path metrics of all gunicorn workers + state gauges (events,
+  # notifications, Celery queue depth). Allowed from the private network; outside it set
+  # METRICS_TOKEN and add:  authorization: { credentials: <token> }
+  - job_name: shopflow-web
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["web:8000"]
+
+  # Celery worker: webhook processing, Shopify API and notification metrics.
+  - job_name: shopflow-worker
+    static_configs:
+      - targets: ["celery_worker:9808"]

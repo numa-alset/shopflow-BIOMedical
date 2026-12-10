@@ -60,6 +60,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     # /healthz and /readyz: answered before host checks and the HTTPS redirect (V2-27).
     "apps.common.health.HealthCheckMiddleware",
+    "apps.common.metrics.MetricsMiddleware",
     # So every later middleware and view logs with the request ID.
     "apps.common.middleware.RequestIdMiddleware",
     # Client IP and request ID for audit entries (V2-20).
@@ -385,3 +386,12 @@ SPECTACULAR_SETTINGS = {
     # Production narrows this to authenticated users.
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
 }
+
+# Metrics (V2-21). /metrics is served by the web container; with METRICS_TOKEN set it
+# needs "Authorization: Bearer <token>", otherwise only private/loopback clients get it.
+METRICS_ENABLED = os.getenv("METRICS_ENABLED", "true").lower() in {"1", "true", "yes"}
+METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")
+# Webhook-event / notification counts and Celery queue depth, read at scrape time.
+METRICS_INCLUDE_STATE = os.getenv("METRICS_INCLUDE_STATE", "true").lower() in {"1", "true", "yes"}
+# The Celery worker serves its own metrics on this port (0 = off).
+CELERY_METRICS_PORT = int(os.getenv("CELERY_METRICS_PORT", "0"))
