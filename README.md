@@ -220,11 +220,28 @@ docs/         architecture and roadmap
 
 ```bash
 cp .env.example .env      # fill in secrets; DJANGO_ALLOWED_HOSTS=localhost for local use
-docker compose up --build # db → migrate (once) → web (gunicorn :8000) + webhook worker
+docker compose up --build # db + redis → migrate (once) → web (gunicorn :8000), webhook worker,
+                          # celery_worker and celery_beat
 ```
 
 Health checks: `/healthz` (process up) and `/readyz` (database reachable, migrations applied).
 See [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) for building, releasing and rolling back.
+
+## Background tasks (Celery)
+
+Scheduled jobs (nightly inventory reconciliation, daily webhook subscription sync) run on Celery
+with Redis as the broker. Docker Compose starts everything. Without Docker:
+
+```bash
+redis-server                                   # or: docker run -p 6379:6379 redis:7-alpine
+celery -A config worker -l info -Q default,webhooks,sync,notifications
+celery -A config beat -l info                  # exactly ONE beat process
+celery -A config inspect ping                  # health check: every worker answers "pong"
+```
+
+On Windows add `--pool=solo` to the worker. `CELERY_TASK_ALWAYS_EAGER=true` runs tasks inside
+the calling process without Redis: development only (production refuses it). Tests always run
+eagerly, so they need no Redis.
 
 ## Known limitations
 

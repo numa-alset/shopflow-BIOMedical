@@ -1,4 +1,5 @@
 import os
+import sys
 
 from .base import *  # noqa: F401,F403
 
@@ -32,3 +33,10 @@ else:
 DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() in {"1", "true", "yes"}
 
 configure_sentry()
+
+# Tests never need Redis: .delay() runs the task in-process, and an exception in the
+# task fails the test instead of being swallowed. (override_settings can't do this:
+# Celery reads its settings once.)
+if sys.argv[1:2] == ["test"]:
+    CELERY_TASK_ALWAYS_EAGER = True
+    CELERY_TASK_EAGER_PROPAGATES = True

@@ -16,6 +16,11 @@ if not SHOPIFY_TOKEN_ENCRYPTION_KEY:
         "SHOPIFY_TOKEN_ENCRYPTION_KEY must be configured in production."
     )
 
+if CELERY_TASK_ALWAYS_EAGER:
+    raise ImproperlyConfigured(
+        "CELERY_TASK_ALWAYS_EAGER is for development only: it runs tasks inside web requests."
+    )
+
 _allowed_hosts = [
     host.strip()
     for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")

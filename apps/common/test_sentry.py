@@ -48,6 +48,13 @@ class InitTests(SimpleTestCase):
     def test_disabled_without_dsn(self):
         self.assertFalse(init_sentry(dsn="", environment="test"))
 
+    def test_celery_task_errors_are_reported(self):
+        with patch("apps.common.sentry.sentry_sdk.init") as init:
+            init_sentry(dsn="https://key@example.ingest.sentry.io/1", environment="test")
+
+        names = {type(i).__name__ for i in init.call_args.kwargs["integrations"]}
+        self.assertIn("CeleryIntegration", names)
+
     def test_data_collection_keeps_personal_data_out(self):
         self.assertFalse(DATA_COLLECTION["user_info"])
         self.assertEqual(DATA_COLLECTION["http_bodies"], [])

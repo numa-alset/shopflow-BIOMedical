@@ -240,3 +240,8 @@ class ProductionSettingsTests(TestCase):
     def test_invalid_num_proxies_is_rejected(self):
         with self.assertRaises(ImproperlyConfigured):
             self._load(DJANGO_NUM_PROXIES="-1")
+
+    def test_eager_celery_is_rejected(self):
+        # Eager mode would run background tasks inside web requests (V2-14).
+        with self.assertRaises(ImproperlyConfigured):
+            self._load(CELERY_TASK_ALWAYS_EAGER="true")

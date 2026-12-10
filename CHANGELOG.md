@@ -18,6 +18,10 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Celery with Redis (V2-14): queues `webhooks`, `sync`, `notifications`, `default`;
+  at-least-once settings; Beat runs inventory reconciliation (02:30 UTC, one task per shop) and
+  the webhook subscription sync (03:15 UTC); `redis`, `celery_worker` and `celery_beat` in
+  Docker Compose; Sentry reports task errors.
 - Low-stock alerts (V2-09): `InventoryAlert` opens and resolves with every stock and
   minimum-stock change (opt-in via `minimum_stock`), one active per variant and kind;
   notification outbox helpers for V2-18; `manage.py refresh_stock_alerts`.

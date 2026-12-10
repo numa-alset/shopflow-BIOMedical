@@ -1,6 +1,6 @@
 # Local production-like stack (V2-27): `cp .env.example .env`, fill it in, then
 #   docker compose up --build
-# Redis and Celery (worker + beat) are added with V2-14.
+# Redis is the Celery broker; celery_worker runs tasks, celery_beat schedules them (V2-14).
 
 x-app: &app
   build:
@@ -12,6 +12,8 @@ x-app: &app
   environment:
     POSTGRES_HOST: db
     POSTGRES_PORT: "5432"
+    # Containers reach each other by service name, not localhost.
+    CELERY_BROKER_URL: redis://redis:6379/0
   restart: unless-stopped
 
 services:
@@ -27,6 +29,15 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
       retries: 10
     restart: unless-stopped
 
@@ -46,6 +57,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   worker:
     <<: *app
@@ -55,6 +68,44 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # Celery worker for every queue. Scale it, or split queues across workers with -Q.
+  celery_worker:
+    <<: *app
+    command:
+      - celery
+      - -A
+      - config
+      - worker
+      - --loglevel=info
+      - --queues=default,webhooks,sync,notifications
+      - --concurrency=${CELERY_WORKER_CONCURRENCY:-4}
+    # The image's HEALTHCHECK calls /healthz, which a worker doesn't serve.
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Exactly ONE beat, always: two would run every scheduled job twice.
+  celery_beat:
+    <<: *app
+    # The image runs as a non-root user that can't write to /app.
+    command: ["celery", "-A", "config", "beat", "--loglevel=info",
+              "--schedule=/tmp/celerybeat-schedule"]
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:

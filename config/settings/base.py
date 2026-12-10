@@ -2,6 +2,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Queue
 
@@ -212,6 +213,24 @@ CELERY_TASK_ROUTES = {
     "shopify.reconcile_*": {"queue": "sync"},
     "shopify.sync_*": {"queue": "sync"},
     "notifications.*": {"queue": "notifications"},
+}
+# Periodic jobs, kept in code (not django-celery-beat): two jobs that rarely change, reviewed
+# in git, no extra tables. Run exactly ONE beat process, or every job runs twice.
+CELERY_BEAT_SCHEDULE = {
+    "inventory-reconciliation-nightly": {
+        "task": "shopify.reconcile_inventory_all",
+        "schedule": crontab(hour=2, minute=30),
+    },
+    "webhook-subscriptions-daily": {
+        "task": "shopify.sync_webhook_subscriptions_all",
+        "schedule": crontab(hour=3, minute=15),
+    },
+}
+# Development only: run tasks in-process without Redis (tests turn this on themselves).
+CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "false").lower() in {
+    "1",
+    "true",
+    "yes",
 }
 # Dedicated key for encrypting stored shop access tokens. It intentionally
 # does NOT fall back to DJANGO_SECRET_KEY: rotating the Django secret must not
