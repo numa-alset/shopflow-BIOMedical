@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework_simplejwt",
+    "drf_spectacular",
     "apps.common",
     "apps.accounts",
     "apps.products",
@@ -50,7 +51,7 @@ INSTALLED_APPS = [
     "apps.shopify",
     "apps.notifications",
     "apps.inventory",
-    "apps.events",
+    "apps.management",
     "apps.audit",
     "apps.shops",
 ]
@@ -121,6 +122,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ),
     "DEFAULT_PAGINATION_CLASS": "config.pagination.DefaultPagination",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "PAGE_SIZE": 50,
     "DEFAULT_FILTER_BACKENDS": [
         "rest_framework.filters.SearchFilter",
@@ -172,6 +174,8 @@ SHOPIFY_WEBHOOK_PROCESSING_TIMEOUT_SECONDS = int(
 # when it fixes at least this many variants, or when this many runs in a row failed.
 RECONCILIATION_ALERT_FIX_THRESHOLD = int(os.getenv("RECONCILIATION_ALERT_FIX_THRESHOLD", "25"))
 RECONCILIATION_ALERT_FAILURE_STREAK = int(os.getenv("RECONCILIATION_ALERT_FAILURE_STREAK", "3"))
+# A "running" run younger than this blocks a manual "run now" (V2-19).
+RECONCILIATION_RUN_LOCK_SECONDS = int(os.getenv("RECONCILIATION_RUN_LOCK_SECONDS", "1800"))
 
 # Background tasks (V2-14): Celery with Redis as the broker.
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
@@ -359,3 +363,25 @@ EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() in {"1", "true", "ye
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "ShopFlow <shopflow@localhost>")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+# OpenAPI schema (V2-19), served at /api/schema/ (Swagger UI at /api/docs/).
+SPECTACULAR_SETTINGS = {
+    "TITLE": "ShopFlow BIOMedical API",
+    "DESCRIPTION": (
+        "Internal ERP API. Authenticate with a JWT from /api/auth/login/ "
+        "(Authorization: Bearer <access>). Pass ?shop_id=<id> when you belong to several shops."
+    ),
+    "VERSION": "2.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/",
+    "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "SeverityEnum": "apps.notifications.events.Severity",
+        "WebhookEventStatusEnum": "apps.shopify.models.WebhookEventStatus",
+        "NotificationStatusEnum": "apps.notifications.models.Notification.Status",
+        "AlertStatusEnum": "apps.inventory.models.InventoryAlert.Status",
+        "ReconciliationStatusEnum": "apps.inventory.models.ReconciliationRun.Status",
+    },
+    # Production narrows this to authenticated users.
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+}

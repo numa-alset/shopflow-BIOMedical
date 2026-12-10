@@ -35,6 +35,7 @@ recommended order for the rest.
 | V2-15 Async webhook dispatch | In review | receiver enqueues on commit (`retry=False`, never fails the request), task claims first (duplicates skip), retries via V2-13 `next_attempt_at` + `eta`, sweeper every 60 s, replay enqueues, polling command kept as fallback |
 | V2-35 Developer docs and runbooks | Done | PR #25 (merged): `docs/README.md`, architecture + UML, guides, per-task pages, dev `.env` templates |
 | V2-18 Notifications (Slack + e-mail) | In review | `Notification` outbox + `NotificationRoute`, Slack (webhook/bot) and e-mail adapters, async sending with claim/backoff/max attempts, Beat collector for alert + reconciliation outboxes, dead events, connection errors, uninstall; resend + routing audited |
+| V2-19 Management APIs | In review | `/api/manage/`: events (filters, stats, dead view, replay single/bulk), notifications (resend, routing), subscriptions (health, sync), alerts + minimum stock, reconciliation (history, run now), shop status, audit log; role matrix; OpenAPI at `/api/schema/` + `/api/docs/` |
 | Everything else | To do | see the plan below |
 
 ## Staging review (batch 1)

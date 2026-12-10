@@ -78,6 +78,7 @@ JWT lifetimes are fixed in `base.py`: access 60 minutes, refresh 7 days.
 | --- | --- | --- |
 | `RECONCILIATION_ALERT_FIX_THRESHOLD` | `25` | a run that fixes this many variants gets `attention_reason` |
 | `RECONCILIATION_ALERT_FAILURE_STREAK` | `3` | this many failed runs in a row get `attention_reason` |
+| `RECONCILIATION_RUN_LOCK_SECONDS` | `1800` | a running run younger than this blocks "run now" in the management API |
 
 ## Celery
 

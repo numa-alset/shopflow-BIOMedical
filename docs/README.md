@@ -10,6 +10,7 @@ Start here. Everything is Markdown with Mermaid diagrams, so GitHub renders it i
 | run tests like CI, or check a flow by hand | [guides/testing.md](guides/testing.md) |
 | deploy staging or production | [guides/deployment.md](guides/deployment.md), then the checklist [runbooks/deploy.md](runbooks/deploy.md) |
 | know what an env variable does | [guides/configuration.md](guides/configuration.md) |
+| use the management API (events, notifications, alerts…) | [guides/management-api.md](guides/management-api.md), live at `/api/docs/` |
 | understand the system | [architecture/overview.md](architecture/overview.md) |
 | see the database / classes | [architecture/data-model.md](architecture/data-model.md) |
 | follow a webhook, a sync or a login step by step | [architecture/sequences.md](architecture/sequences.md) |
@@ -34,7 +35,8 @@ docs/
 │   ├── local-development.md      modes A (quick) / B (full) / C (docker), Shopify, commands
 │   ├── testing.md                suite, PostgreSQL, CI checks, manual scenarios
 │   ├── deployment.md             environments, first deploy, routine deploy, rollback, ops
-│   └── configuration.md          every environment variable
+│   ├── configuration.md          every environment variable
+│   └── management-api.md         /api/manage/ endpoints, roles, examples
 ├── tasks/                        one page per finished V2 task + index
 ├── runbooks/deploy.md            short deploy checklist
 ├── adr/0001-shop-connection-model.md

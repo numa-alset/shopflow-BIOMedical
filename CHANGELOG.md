@@ -19,6 +19,11 @@
 - Connection-test errors return generic messages.
 
 ### Added
+- Management API (V2-19) under `/api/manage/`: webhook events (filters, stats, dead-letter
+  view, single and bulk replay), notifications (resend, routing), webhook subscriptions
+  (health, sync now), alerts and minimum stock, reconciliation (history, run now), shop
+  status, audit log. Reads for members, writes for owners/admins, all audited. OpenAPI
+  schema at `/api/schema/` and Swagger UI at `/api/docs/` (drf-spectacular).
 - Notifications (V2-18): `apps.notifications` with a `Notification` outbox and per-shop
   `NotificationRoute`; Slack (incoming webhook or bot token) and e-mail (shop owners/admins)
   adapters; async sending on the `notifications` queue with claim, backoff, max attempts and

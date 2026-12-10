@@ -36,7 +36,7 @@ class ReconciliationTaskTests(TestCase):
 
         tasks.reconcile_inventory_shop.delay(shop.pk)
 
-        reconcile.assert_called_once_with(shop)
+        reconcile.assert_called_once_with(shop, trigger="scheduled", actor=None)
 
     @patch("apps.shopify.tasks.reconcile_inventory")
     def test_per_shop_task_skips_an_uninstalled_shop(self, reconcile):
