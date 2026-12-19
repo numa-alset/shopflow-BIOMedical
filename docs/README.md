@@ -9,6 +9,7 @@ Start here. Everything is Markdown with Mermaid diagrams, so GitHub renders it i
 | run it on my laptop in 5 minutes | [guides/local-development.md](guides/local-development.md) (mode A) |
 | run tests like CI, or check a flow by hand | [guides/testing.md](guides/testing.md) |
 | deploy staging or production | [guides/deployment.md](guides/deployment.md), then the checklist [runbooks/deploy.md](runbooks/deploy.md) |
+| deploy on the free Oracle Cloud VM | [guides/deploy-oracle-cloud.md](guides/deploy-oracle-cloud.md) |
 | know what an env variable does | [guides/configuration.md](guides/configuration.md) |
 | use the management API (events, notifications, alerts…) | [guides/management-api.md](guides/management-api.md), live at `/api/docs/` |
 | see metrics, traces, the Grafana dashboard and alert rules | [guides/monitoring.md](guides/monitoring.md) |
@@ -36,6 +37,7 @@ docs/
 │   ├── local-development.md      modes A (quick) / B (full) / C (docker), Shopify, commands
 │   ├── testing.md                suite, PostgreSQL, CI checks, manual scenarios
 │   ├── deployment.md             environments, first deploy, routine deploy, rollback, ops
+│   ├── deploy-oracle-cloud.md    step by step on the Always Free Oracle VM
 │   ├── configuration.md          every environment variable
 │   ├── management-api.md         /api/manage/ endpoints, roles, examples
 │   └── monitoring.md             Prometheus metrics, OpenTelemetry, Grafana, alert rules

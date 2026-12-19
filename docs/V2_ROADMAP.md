@@ -38,6 +38,7 @@ recommended order for the rest.
 | V2-19 Management APIs | In review | `/api/manage/`: events (filters, stats, dead view, replay single/bulk), notifications (resend, routing), subscriptions (health, sync), alerts + minimum stock, reconciliation (history, run now), shop status, audit log; role matrix; OpenAPI at `/api/schema/` + `/api/docs/` |
 | V2-21 Monitoring, metrics, tracing | In review | Prometheus `/metrics` (web) + worker endpoint, counters/histograms for webhooks, Shopify API, notifications, state gauges from DB/Redis (dead count, queue depth), OpenTelemetry (opt-in) with correlation IDs, Grafana dashboard + 8 alert rules, compose `monitoring` profile |
 | V2-36 Frontend management dashboard | In review | pages for webhook events (stats, filters, drawer, replay one/selected/all dead), stock alerts + inline minimum stock, notifications + routing rules, reconciliation (history, run now), shop connection + subscriptions (test, disconnect, sync), audit log; overview health row and nav badges; read-only for staff; OpenAPI-generated types with a CI contract check + build |
+| V2-37 Pre-deploy fixes | In review | negative stock accepted (oversold alert, tracked/policy), resilient + nightly catalog sync, sync on connect + "Sync now", race fix product vs inventory events, add stores from the dashboard, `check_shop_scoping`, Oracle deployment guide |
 | Everything else | V3 | V2-08, V2-22, V2-30, V2-31 (rest), V2-32, V2-33 |
 
 ## Staging review (batch 1)
@@ -98,6 +99,10 @@ Batches run top to bottom; tasks inside a batch are listed in working order.
 ## Known limitations
 
 - Inventory is stored as one total per variant, not per location (V2-07 reads the total from Shopify).
+- Stores must belong to the Shopify organization of the app (client credentials, ADR 0001).
+  Stores of other organizations need OAuth (option B) and per-shop credentials.
+- `shop` foreign keys are still nullable (legacy rows before V2-04). Every writer sets a shop;
+  `check_shop_scoping` fails if a row without one appears. Making them NOT NULL is V3.
 - Products deleted in Shopify while a `products/delete` webhook was missed stay alive locally until the next reconciliation run (V2-23).
 - Webhook HMAC uses the single app secret, which assumes one Shopify app for all shops (accepted in ADR 0001).
 - Unknown or uninstalled-shop webhooks return 404, so Shopify retries them for a while; consider 200 + log.

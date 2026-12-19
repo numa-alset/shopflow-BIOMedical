@@ -1,0 +1,19 @@
+# /etc/caddy/Caddyfile — TLS (Let's Encrypt, automatic), the dashboard and the API on one origin.
+# Replace erp.example.com with your hostname (same as DJANGO_ALLOWED_HOSTS).
+
+erp.example.com {
+	encode gzip
+
+	# /metrics is deliberately NOT forwarded: Prometheus scrapes the container directly.
+	@backend path /api/* /admin/* /static/* /healthz /readyz
+	handle @backend {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# The built dashboard (frontend/dist copied here). Unknown paths → index.html (SPA routes).
+	handle {
+		root * /srv/shopflow-web
+		try_files {path} /index.html
+		file_server
+	}
+}

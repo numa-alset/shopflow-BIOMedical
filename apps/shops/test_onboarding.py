@@ -191,3 +191,27 @@ class CatalogSyncTaskTests(TestCase):
         self.assertLess(
             (min(catalog.hour), min(catalog.minute)), (min(recon.hour), min(recon.minute))
         )
+
+
+class ShopScopingCheckTests(TestCase):
+    def test_passes_on_scoped_data_and_fails_on_rows_without_a_shop(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        from apps.products.models import Product
+
+        shop = Shop.objects.create(name="S", domain="scoped.myshopify.com")
+        Product.objects.create(shop=shop, shopify_product_id="p1", name="A", slug="a")
+        from apps.shopify.models import ShopifyWebhookEvent
+
+        # A redacted shop's own shop/redact event is detached on purpose.
+        ShopifyWebhookEvent.objects.create(
+            webhook_id="redact", topic="shop/redact", shop_domain="gone.myshopify.com", payload={}
+        )
+        call_command("check_shop_scoping", stdout=StringIO())
+
+        Product.objects.create(shopify_product_id="p2", name="B", slug="b")
+        with self.assertRaisesMessage(CommandError, "products.Product: 1 row(s)"):
+            call_command("check_shop_scoping", stdout=StringIO())
