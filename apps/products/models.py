@@ -127,7 +127,21 @@ class ProductVariant(models.Model):
         decimal_places=2,
     )
 
+    class InventoryPolicy(models.TextChoices):
+        DENY = "DENY", "Stop selling at 0"
+        CONTINUE = "CONTINUE", "Keep selling (can go negative)"
+
+    # Total over all locations. Negative = oversold (Shopify kept selling).
     inventory_quantity = models.IntegerField(default=0)
+
+    # Copied from Shopify on every product sync. An untracked item has no
+    # meaningful quantity: no stock status, no alerts.
+    inventory_tracked = models.BooleanField(default=True)
+    inventory_policy = models.CharField(
+        max_length=10,
+        choices=InventoryPolicy.choices,
+        default=InventoryPolicy.DENY,
+    )
 
     # updated_at of the last applied inventory_levels/update (V2-07). An older
     # inventory event is skipped without calling Shopify.
@@ -192,9 +206,18 @@ class ProductVariant(models.Model):
         """
         Calculate stock status using Shopify inventory
         and ERP minimum stock configuration.
+
+        not_tracked → oversold (< 0) → out_of_stock (0) → not_configured
+        → low_stock → normal
         """
 
-        if self.inventory_quantity <= 0:
+        if not self.inventory_tracked:
+            return "not_tracked"
+
+        if self.inventory_quantity < 0:
+            return "oversold"
+
+        if self.inventory_quantity == 0:
             return "out_of_stock"
 
         if self.minimum_stock is None:

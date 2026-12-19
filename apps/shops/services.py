@@ -6,12 +6,13 @@ Every change here is written to the audit trail (V2-20).
 import logging
 
 from django.core.exceptions import ImproperlyConfigured
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.notifications.services import notify_shop_connection_error, notify_shop_uninstalled
 
+from .domain import normalize_shop_domain
 from .models import Shop, ShopMembership
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,9 @@ def check_shop_connection(shop, client=None, *, actor=None):
     _audit_connection_test(shop, actor, before, succeeded=True)
     if before["connection_status"] != Shop.ShopifyConnectionStatus.CONNECTED:
         _sync_subscriptions_on_connect(shop, client, actor)
+        # Just (re)connected: bring the catalog up to date now instead of waiting for
+        # the nightly sync (a brand-new store has no products yet). V2-37.
+        queue_catalog_sync(shop, actor=actor)
     return shopify_shop
 
 
@@ -149,6 +153,75 @@ def uninstall_shop(shop):
     notify_shop_uninstalled(shop)
     logger.warning("Shopify app uninstalled: shop=%s is now inactive", shop.domain)
     return shop
+
+
+# --------------------------------------------------
+# Adding a store (V2-37)
+# --------------------------------------------------
+
+
+class ShopAlreadyExistsError(Exception):
+    pass
+
+
+def create_shop(*, name, domain, owner, actor=None):
+    """Add a store of our Shopify organization and make ``owner`` its owner.
+
+    Steps: save the shop and the owner membership (audited), test the Shopify
+    connection (on success webhook subscriptions are created, V2-16), then
+    queue the first catalog sync on the ``sync`` queue (``check_shop_connection``
+    does that for every shop that becomes connected).
+
+    A failed connection test does not undo the shop: it stays with status
+    ``error`` and the reason, so the app can be installed in Shopify and the
+    connection tested again. Returns ``(shop, catalog_sync_queued)``.
+    """
+    from apps.shopify.client import ShopifyAPIError
+
+    domain = normalize_shop_domain(domain)
+    with transaction.atomic():
+        if Shop.objects.filter(domain=domain).exists():
+            raise ShopAlreadyExistsError(domain)
+        try:
+            with transaction.atomic():
+                shop = Shop.objects.create(name=name.strip() or domain, domain=domain)
+        except IntegrityError as error:  # added by someone else a moment ago
+            raise ShopAlreadyExistsError(domain) from error
+        audit.record(
+            audit.Action.SHOP_CREATED,
+            actor=actor,
+            shop=shop,
+            entity=shop,
+            after={"name": shop.name, "domain": shop.domain},
+        )
+        save_membership(
+            ShopMembership(user=owner, shop=shop, role=ShopMembership.Role.OWNER),
+            actor=actor,
+        )
+    logger.info("Shop created: shop=%s", shop.domain)
+
+    try:
+        check_shop_connection(shop, actor=actor)
+    except (ShopifyAPIError, ImproperlyConfigured):
+        # Recorded on the shop (status error + reason) by check_shop_connection.
+        return shop, False
+    return shop, True
+
+
+def queue_catalog_sync(shop, *, actor=None):
+    """Queue a full catalog sync of ``shop`` (after the current transaction commits)."""
+    from apps.shopify.tasks import sync_catalog_shop
+
+    actor_id = getattr(actor, "pk", None)
+
+    def send():
+        try:
+            sync_catalog_shop.delay(shop.pk, actor_id=actor_id)
+        except Exception:
+            # Broker down: never fail the request for it; the nightly sync catches up.
+            logger.exception("Could not queue the catalog sync for shop %s", shop.pk)
+
+    transaction.on_commit(send)
 
 
 def _record_status(shop, status, error_message):

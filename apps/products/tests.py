@@ -50,10 +50,21 @@ class ProductVariantStockStatusTests(TestCase):
 
         self.assertEqual(variant.stock_status, "out_of_stock")
 
-    def test_negative_inventory_is_out_of_stock(self):
+    def test_negative_inventory_is_oversold(self):
         variant = self.create_variant(-1, 5)
 
-        self.assertEqual(variant.stock_status, "out_of_stock")
+        self.assertEqual(variant.stock_status, "oversold")
+
+    def test_negative_inventory_without_minimum_is_oversold(self):
+        variant = self.create_variant(-1, None)
+
+        self.assertEqual(variant.stock_status, "oversold")
+
+    def test_untracked_inventory_has_no_stock_status(self):
+        variant = self.create_variant(0, 5)
+        variant.inventory_tracked = False
+
+        self.assertEqual(variant.stock_status, "not_tracked")
 
     def test_minimum_stock_not_configured(self):
         variant = self.create_variant(10, None)

@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { Activity } from "lucide-react";
 import { AUTH_EXPIRED_EVENT, session } from "./api/client";
-import { fetchShops, login } from "./api/endpoints";
+import { fetchMe, fetchShops, login } from "./api/endpoints";
+import { AddStoreForm } from "./components/AddStoreForm";
 import type { Shop } from "./api/types";
 
 interface AuthState {
@@ -11,6 +12,8 @@ interface AuthState {
   activeShop: Shop;
   /** Owners and admins run write actions; staff members only read. */
   canManage: boolean;
+  /** Staff accounts can add stores of the organization (V2-37). */
+  canAddShops: boolean;
   selectShop: (id: number) => void;
   logout: () => void;
 }
@@ -42,6 +45,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [logout]);
 
   const shops = useQuery({ queryKey: ["shops"], queryFn: fetchShops, enabled: signedIn });
+  const me = useQuery({ queryKey: ["shops", "me"], queryFn: fetchMe, enabled: signedIn, staleTime: 5 * 60_000 });
+  const canAddShops = Boolean(me.data?.can_add_shops);
 
   const selectShop = useCallback((id: number) => {
     session.setShop(id);
@@ -66,8 +71,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <div className="auth-screen">
         <div className="auth-card">
-          <h1>No shop access yet</h1>
-          <p>Your account is not a member of any active shop. Ask an administrator to add you in Django admin.</p>
+          <h1>{canAddShops ? "Add your first store" : "No shop access yet"}</h1>
+          {canAddShops ? (
+            <AddStoreForm onAdded={(result) => selectShop(result.shop.id)} />
+          ) : (
+            <p>Your account is not a member of any active shop. Ask an administrator to add you in Django admin.</p>
+          )}
           <button className="button button-secondary" onClick={logout}>Sign out</button>
         </div>
       </div>
@@ -76,7 +85,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!activeShop) return <div className="auth-screen"><span className="spinner" /></div>;
 
   return (
-    <AuthContext.Provider value={{ shops: shops.data, activeShop, canManage: activeShop.role !== "staff", selectShop, logout }}>
+    <AuthContext.Provider value={{ shops: shops.data, activeShop, canManage: activeShop.role !== "staff", canAddShops, selectShop, logout }}>
       {children}
     </AuthContext.Provider>
   );

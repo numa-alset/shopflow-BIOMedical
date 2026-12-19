@@ -70,6 +70,7 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
     def low_stock(self, request):
         variants = self.filter_queryset(
             self.get_queryset().filter(
+                inventory_tracked=True,
                 inventory_quantity__gt=0,
                 minimum_stock__isnull=False,
                 inventory_quantity__lt=F("minimum_stock"),
@@ -87,7 +88,8 @@ class ProductVariantViewSet(ReadOnlyModelViewSet):
     def out_of_stock(self, request):
         variants = self.filter_queryset(
             self.get_queryset().filter(
-                inventory_quantity__lte=0
+                inventory_tracked=True,
+                inventory_quantity__lte=0,
             )
         )
         page = self.paginate_queryset(variants)

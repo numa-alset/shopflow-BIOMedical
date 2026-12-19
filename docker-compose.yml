@@ -10,6 +10,10 @@ x-app: &app
   image: shopflow-backend:${GIT_SHA:-local}
   env_file: .env
   environment:
+    # Always production settings, even if .env was copied from the development template
+    # (environment: wins over env_file:). Repeated in every service that sets its own
+    # environment: block, because YAML merge replaces the whole map.
+    DJANGO_SETTINGS_MODULE: config.settings.production
     POSTGRES_HOST: db
     POSTGRES_PORT: "5432"
     # Containers reach each other by service name, not localhost.
@@ -53,6 +57,7 @@ services:
   web:
     <<: *app
     environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       CELERY_BROKER_URL: redis://redis:6379/0
@@ -80,6 +85,7 @@ services:
       - --queues=default,webhooks,sync,notifications
       - --concurrency=${CELERY_WORKER_CONCURRENCY:-4}
     environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       CELERY_BROKER_URL: redis://redis:6379/0

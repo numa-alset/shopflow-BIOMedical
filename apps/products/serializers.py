@@ -4,7 +4,17 @@ from .models import Product, ProductVariant
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
-    stock_status = serializers.CharField(read_only=True)
+    stock_status = serializers.ChoiceField(
+        choices=[
+            "not_tracked",
+            "oversold",
+            "out_of_stock",
+            "not_configured",
+            "low_stock",
+            "normal",
+        ],
+        read_only=True,
+    )
 
     class Meta:
         model = ProductVariant
@@ -15,6 +25,8 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             "sku",
             "price",
             "inventory_quantity",
+            "inventory_tracked",
+            "inventory_policy",
             "minimum_stock",
             "stock_status",
             "created_at",
@@ -24,6 +36,8 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             "id",
             "shopify_variant_id",
             "inventory_quantity",
+            "inventory_tracked",
+            "inventory_policy",
             "stock_status",
             "created_at",
             "updated_at",

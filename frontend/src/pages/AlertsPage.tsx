@@ -28,6 +28,7 @@ export function AlertsPage() {
   const countOf = (filters: Record<string, string>) => ({ queryKey: keys.alerts({ ...filters, page_size: 1 }), queryFn: () => manage.alerts({ ...filters, page_size: 1 }) });
   const low = useQuery(countOf({ status: "active", kind: "low_stock" }));
   const out = useQuery(countOf({ status: "active", kind: "out_of_stock" }));
+  const oversold = useQuery(countOf({ status: "active", kind: "oversold" }));
   const resolved = useQuery(countOf({ status: "resolved" }));
 
   const rows = list.data?.results ?? [];
@@ -41,7 +42,8 @@ export function AlertsPage() {
       </PageHeading>
       <section className="orders-overview">
         <StatCard label="Low stock" value={low.data?.count ?? "—"} note="Active, below minimum" tone={low.data?.count ? "warning" : undefined} />
-        <StatCard label="Out of stock" value={out.data?.count ?? "—"} note="Active, zero or less" tone={out.data?.count ? "danger" : undefined} />
+        <StatCard label="Out of stock" value={out.data?.count ?? "—"} note="Active, at zero" tone={out.data?.count ? "danger" : undefined} />
+        <StatCard label="Oversold" value={oversold.data?.count ?? "—"} note="Active, below zero (always on)" tone={oversold.data?.count ? "danger" : undefined} />
         <StatCard label="Resolved" value={resolved.data?.count ?? "—"} note="Back above minimum" tone="success" />
       </section>
       <section className="panel list-panel">
@@ -49,7 +51,7 @@ export function AlertsPage() {
           <div><h2>Alerts <span className="count-badge">{list.data?.count ?? 0}</span></h2><p>{canManage ? "Change a minimum here to resolve or re-open an alert" : "Newest first"}</p></div>
           <div className="toolbar-filters">
             <select className="filter-select" aria-label="Kind" value={values.kind} onChange={(event) => set({ kind: event.target.value })}>
-              <option value="">All kinds</option><option value="low_stock">Low stock</option><option value="out_of_stock">Out of stock</option>
+              <option value="">All kinds</option><option value="low_stock">Low stock</option><option value="out_of_stock">Out of stock</option><option value="oversold">Oversold</option>
             </select>
             <label className="table-search"><Search size={15} /><input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search SKU or product..." /></label>
           </div>

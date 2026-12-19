@@ -2,6 +2,23 @@
 
 ## [Unreleased] – staging
 
+### Fixed (V2-37, before the first deployment)
+- Negative (oversold) stock sent every `products/update` of that product to `dead` and stopped
+  the catalog sync; it is now stored like any other quantity.
+- One product with unusable data no longer aborts the whole catalog sync (skipped and counted).
+- Products whose webhooks were missed were never imported (reconciliation only counted them):
+  nightly catalog sync at 01:45 UTC, plus a sync after every (re)connection.
+- A `products/update` could overwrite newer stock written by `inventory_levels/update`.
+- Docker Compose always runs production settings, even with a development `.env`.
+
+### Added (V2-37)
+- `oversold` stock status and alert (always on for tracked variants, minimum or not);
+  `not_tracked` status; `inventory_tracked` / `inventory_policy` on variants.
+- Add stores from the dashboard / `POST /api/shops/` (staff), `GET /api/shops/me/`,
+  "Sync catalog now" / `POST /api/manage/shop/sync-catalog/`, `check_shop_scoping` command.
+- Oracle Cloud deployment guide, `deploy/env.production.example`, `deploy/Caddyfile.example`,
+  `deploy/backup.sh`.
+
 ### Fixed
 - Missing `shops` migration for token and connection fields.
 - Test discovery crash caused by `apps/shopify/tests.py` next to `apps/shopify/tests/`.

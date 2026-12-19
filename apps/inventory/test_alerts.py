@@ -60,7 +60,8 @@ class RuleTests(TestCase):
             (5, None, None),
             (0, None, None),
             (0, 10, Kind.OUT_OF_STOCK),
-            (-2, 10, Kind.OUT_OF_STOCK),
+            (-2, 10, Kind.OVERSOLD),
+            (-2, None, Kind.OVERSOLD),
             (9, 10, Kind.LOW_STOCK),
             (10, 10, None),
             (11, 10, None),
@@ -70,6 +71,54 @@ class RuleTests(TestCase):
         for quantity, minimum, expected in cases:
             with self.subTest(quantity=quantity, minimum=minimum):
                 self.assertEqual(alert_kind(quantity, minimum), expected)
+
+    def test_untracked_variants_never_alert(self):
+        for quantity, minimum in [(-5, 10), (0, 10), (3, 10), (-1, None)]:
+            with self.subTest(quantity=quantity, minimum=minimum):
+                self.assertIsNone(alert_kind(quantity, minimum, tracked=False))
+
+
+class OversoldTests(AlertTestCase):
+    def test_oversold_alerts_even_without_a_minimum(self):
+        self.variant.minimum_stock = None
+        self.variant.save(update_fields=["minimum_stock"])
+
+        self.stock(-3)
+
+        alert = self.only_active()
+        self.assertEqual(alert.kind, Kind.OVERSOLD)
+        self.assertEqual(alert.threshold, 0)
+        self.assertEqual(alert.quantity_at_trigger, -3)
+
+    def test_out_of_stock_turns_into_oversold_and_back(self):
+        self.stock(0)
+        self.assertEqual(self.only_active().kind, Kind.OUT_OF_STOCK)
+
+        self.stock(-2)
+        self.assertEqual(self.only_active().kind, Kind.OVERSOLD)
+
+        self.stock(0)
+        self.assertEqual(self.only_active().kind, Kind.OUT_OF_STOCK)
+
+        self.stock(25)
+        self.assertEqual(self.active(), [])
+
+    def test_untracked_variant_gets_no_alert(self):
+        self.variant.inventory_tracked = False
+        self.variant.save(update_fields=["inventory_tracked"])
+
+        self.stock(-4)
+
+        self.assertEqual(self.active(), [])
+
+    def test_refresh_opens_oversold_for_variants_without_minimum(self):
+        ProductVariant.objects.filter(pk=self.variant.pk).update(
+            minimum_stock=None, inventory_quantity=-1
+        )
+
+        call_command("refresh_stock_alerts", "--shop-id", str(self.shop.pk), stdout=StringIO())
+
+        self.assertEqual(self.only_active().kind, Kind.OVERSOLD)
 
 
 class LifecycleTests(AlertTestCase):

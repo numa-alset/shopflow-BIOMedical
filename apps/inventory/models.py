@@ -110,7 +110,7 @@ class ReconciliationRun(models.Model):
     variants_failed = models.PositiveIntegerField(default=0)
     # A difference left alone because the variant changed while the run was reading.
     variants_skipped_recent = models.PositiveIntegerField(default=0)
-    # Listed by Shopify but not known locally; the next catalog sync brings them in.
+    # Listed by Shopify but not known locally; the nightly catalog sync (V2-37) brings them in.
     variants_unknown = models.PositiveIntegerField(default=0)
     products_soft_deleted = models.PositiveIntegerField(default=0)
     variants_soft_deleted = models.PositiveIntegerField(default=0)
@@ -149,6 +149,7 @@ class InventoryAlert(models.Model):
     class Kind(models.TextChoices):
         LOW_STOCK = "low_stock", "Low stock"
         OUT_OF_STOCK = "out_of_stock", "Out of stock"
+        OVERSOLD = "oversold", "Oversold"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -168,7 +169,8 @@ class InventoryAlert(models.Model):
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
-    # ProductVariant.minimum_stock when the alert opened.
+    # ProductVariant.minimum_stock when the alert opened (0 for an oversold
+    # alert on a variant without a minimum).
     threshold = models.PositiveIntegerField()
     quantity_at_trigger = models.IntegerField()
     triggered_at = models.DateTimeField()

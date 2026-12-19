@@ -378,6 +378,27 @@ class ShopStatusView(APIView):
         return Response(ShopStatusSerializer(request.shop).data)
 
 
+@extend_schema(parameters=[SHOP_ID_PARAM])
+class CatalogSyncView(APIView):
+    """``POST``: queue a full catalog sync of the shop now (V2-37, owners/admins, audited).
+    It also runs every night at 01:45 UTC."""
+
+    permission_classes = [ShopWritePermission]
+
+    @extend_schema(request=None, responses={202: None})
+    def post(self, request):
+        from apps.shops.services import queue_catalog_sync
+
+        shop = request.shop
+        if shop.shopify_connection_status != shop.ShopifyConnectionStatus.CONNECTED:
+            return Response(
+                {"detail": "The shop is not connected to Shopify."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        queue_catalog_sync(shop, actor=request.user)
+        return Response({"queued": True}, status=status.HTTP_202_ACCEPTED)
+
+
 # --------------------------------------------------------------------------- audit
 @extend_schema(parameters=[SHOP_ID_PARAM])
 class AuditLogViewSet(ShopScopedMixin, viewsets.ReadOnlyModelViewSet):

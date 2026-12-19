@@ -180,7 +180,7 @@ tbody tr:hover { background: #fcfdfc; }
 .product-cell small { display: block; max-width: 260px; overflow: hidden; margin-top: 4px; color: #9ba4a0; font-size: 9px; text-overflow: ellipsis; }
 .muted-text { color: #a3aca8; }
 .danger-text { color: #c46e60 !important; }
-.inventory-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0 0 18px; }
+.inventory-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 0 0 18px; }
 .inventory-stat { display: flex; align-items: center; gap: 12px; padding: 15px 17px; background: #fff; border: 1px solid #edf0ee; border-radius: 12px; }
 .inventory-stat-icon { width: 34px; height: 34px; }
 .inventory-stat div { display: grid; gap: 4px; }
@@ -199,7 +199,7 @@ tbody tr:hover { background: #fcfdfc; }
 .inventory-number { color: #47544e; font-weight: 700; }
 .inventory-number small { color: #a2aaa7; font-size: 9px; font-weight: 400; }
 .sku-cell { color: #84908b; font-family: monospace; }
-.orders-overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+.orders-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
 .orders-overview-card { display: grid; gap: 5px; padding: 16px 18px; background: #fff; border: 1px solid #edf0ee; border-radius: 12px; }
 .orders-overview-card small { color: #909b96; font-size: 10px; }
 .orders-overview-card strong { color: #26322e; font: 700 22px "Manrope", sans-serif; }
@@ -450,3 +450,10 @@ table.is-stale { opacity: .55; transition: opacity .15s; }
   .settings-connection .button-row { width: 100%; }
   .settings-connection .button-row .button { flex: 1; }
 }
+
+/* Add store (V2-37) */
+.add-store-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.add-store-form label { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; }
+.add-store-form input { padding: 10px 12px; border: 1px solid rgba(15, 23, 42, 0.15); border-radius: 10px; font: inherit; }
+.add-store-form .button { align-self: flex-start; }
+.settings-panel .add-store-form { max-width: 420px; }

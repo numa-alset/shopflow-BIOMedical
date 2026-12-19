@@ -228,6 +228,11 @@ CELERY_TASK_ROUTES = {
 # Periodic jobs, kept in code (not django-celery-beat): two jobs that rarely change, reviewed
 # in git, no extra tables. Run exactly ONE beat process, or every job runs twice.
 CELERY_BEAT_SCHEDULE = {
+    # Full catalog sync (V2-37): products whose webhooks were missed, before reconciliation.
+    "catalog-sync-nightly": {
+        "task": "shopify.sync_catalog_all",
+        "schedule": crontab(hour=1, minute=45),
+    },
     "inventory-reconciliation-nightly": {
         "task": "shopify.reconcile_inventory_all",
         "schedule": crontab(hour=2, minute=30),
