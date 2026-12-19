@@ -3,7 +3,7 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.inventory.alerts import resolve_alerts_for_deleted_variants
+from apps.inventory.alerts import evaluate_stock_alerts, resolve_alerts_for_deleted_variants
 from apps.inventory.models import InventoryMovement
 from apps.inventory.services import record_stock_change
 from apps.products.models import Product, ProductVariant
@@ -52,6 +52,8 @@ query GetProducts($first: Int!, $after: String) {
                             price
 
                             inventoryQuantity
+
+                            inventoryPolicy
 
                             inventoryItem {
                                 id
@@ -102,6 +104,8 @@ query GetProductVariants(
                     price
 
                     inventoryQuantity
+
+                    inventoryPolicy
 
                     inventoryItem {
                         id
@@ -250,6 +254,7 @@ class ShopifyProductService:
                             sku
                             price
                             inventoryQuantity
+                            inventoryPolicy
 
                             inventoryItem {
                                 id
@@ -314,17 +319,21 @@ class ProductSyncService:
     # SYNC ONE PRODUCT
     # --------------------------------------------------
 
-    def sync_product(self, shopify_product):
+    def sync_product(self, shopify_product, *, read_at=None):
         """Validate a GraphQL product and store it. See ``sync_product_data``."""
-        return self.sync_product_data(product_from_graphql(shopify_product))
+        return self.sync_product_data(product_from_graphql(shopify_product), read_at=read_at)
 
     @transaction.atomic
-    def sync_product_data(self, data):
+    def sync_product_data(self, data, *, read_at=None):
         """Create or update one product and its variants from validated ProductData.
 
         Returns counts plus ``skipped_stale`` (data older than what we have),
         ``product_restored`` (it had been soft-deleted) and ``variants_soft_deleted``
         (local variants Shopify no longer lists, now soft-deleted; V2-06).
+
+        ``read_at`` is when the data was read from Shopify. A variant whose stock
+        changed locally after that (an inventory webhook processed while we were
+        fetching) keeps its newer stock: ours is older.
         """
         # Lock the existing row so concurrent syncs of one product run one at a time,
         # then refuse data older than what we already applied.
@@ -392,15 +401,14 @@ class ProductSyncService:
                         "sku": variant.sku,
                         "price": variant.price,
                         "shopify_inventory_item_id": variant.inventory_item_id,
+                        "inventory_tracked": variant.inventory_tracked,
+                        "inventory_policy": variant.inventory_policy,
                         "is_deleted": False,
                         "deleted_at": None,
                     },
                 )
-                record_stock_change(
-                    local_variant,
-                    variant.inventory_quantity,
-                    source=self.stock_source,
-                    webhook_event=self.webhook_event,
+                self._apply_stock(
+                    local_variant, variant.inventory_quantity, variant_created, read_at
                 )
                 if variant_created:
                     variants_created += 1
@@ -446,25 +454,76 @@ class ProductSyncService:
             "skipped_stale": False,
         }
 
+    def _apply_stock(self, variant, quantity, created, read_at):
+        """Write Shopify's stock through ``record_stock_change`` unless ours is newer.
+
+        Runs inside ``sync_product_data``'s transaction. The variant row is locked
+        first, so an inventory webhook still writing this variant finishes (and its
+        movement becomes visible) before we compare.
+        """
+        locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
+        if (
+            not created
+            and read_at is not None
+            and InventoryMovement.objects.filter(variant=locked, created_at__gte=read_at).exists()
+        ):
+            logger.info(
+                "Keeping newer local stock for variant %s (changed after the product was read)",
+                locked.pk,
+            )
+            variant.inventory_quantity = locked.inventory_quantity
+            evaluate_stock_alerts(locked)
+            return None
+        movement = record_stock_change(
+            locked, quantity, source=self.stock_source, webhook_event=self.webhook_event
+        )
+        variant.inventory_quantity = locked.inventory_quantity
+        if movement is None:
+            # Stock unchanged, but tracking may have changed: alerts must follow.
+            evaluate_stock_alerts(locked)
+        return movement
+
     # --------------------------------------------------
     # SYNC ALL PRODUCTS
     # --------------------------------------------------
 
     def sync_products(self):
+        """Import or refresh the whole catalog.
 
+        One product with data we can't store is logged, counted in
+        ``products_failed`` and skipped; it no longer stops the rest of the catalog.
+        Shopify API errors still abort (retrying the whole sync is the fix).
+        """
+        read_at = timezone.now()
         shopify_products = self.product_service.get_products()
 
         stats = {
             "success": True,
             "products_created": 0,
             "products_updated": 0,
+            "products_failed": 0,
             "variants_created": 0,
             "variants_updated": 0,
+            "failed_products": [],
         }
 
         for shopify_product in shopify_products:
 
-            result = self.sync_product(shopify_product)
+            try:
+                result = self.sync_product(shopify_product, read_at=read_at)
+            except InvalidShopifyProductData as error:
+                product_id = (
+                    shopify_product.get("id") if isinstance(shopify_product, dict) else None
+                )
+                stats["products_failed"] += 1
+                if len(stats["failed_products"]) < 20:
+                    stats["failed_products"].append(
+                        {"product": product_id, "error": "; ".join(error.messages)[:200]}
+                    )
+                logger.warning(
+                    "Skipping Shopify product %s in catalog sync: %s", product_id, error
+                )
+                continue
 
             if result["product_created"]:
                 stats["products_created"] += 1

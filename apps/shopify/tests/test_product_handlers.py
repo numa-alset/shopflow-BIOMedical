@@ -95,8 +95,8 @@ class ProductPayloadNormalizationTests(TestCase):
             "variant without id": graphql_product(variants=[{"price": "1"}]),
             "bad price": graphql_product(variants=[{"id": "v", "price": "abc"}]),
             "negative price": graphql_product(variants=[{"id": "v", "price": "-1"}]),
-            "negative stock": graphql_product(
-                variants=[{"id": "v", "price": "1", "inventoryQuantity": -3}]
+            "bad inventory policy": graphql_product(
+                variants=[{"id": "v", "price": "1", "inventoryPolicy": "SOMETIMES"}]
             ),
             "not a product": ["nope"],
         }
@@ -292,3 +292,64 @@ class ProductHandlerFailureTests(TestCase):
 
         self.assertEqual(event.status, WebhookEventStatus.DEAD)
         self.assertFalse(Product.objects.exists())
+
+
+class NegativeStockTests(TestCase):
+    """Oversold stock is valid Shopify data (V2-37): it is stored, never sent to dead."""
+
+    def setUp(self):
+        self.shop = Shop.objects.create(name="Shop", domain="oversold.myshopify.com")
+
+    def oversold_variant(self, **extra):
+        return {
+            "id": "gid://shopify/ProductVariant/4201",
+            "title": "Default",
+            "sku": "Z-1",
+            "price": "99.50",
+            "inventoryQuantity": -3,
+            "inventoryPolicy": "CONTINUE",
+            "inventoryItem": {"id": "gid://shopify/InventoryItem/4201", "tracked": True},
+            **extra,
+        }
+
+    def test_negative_quantity_and_policy_are_parsed(self):
+        data = product_from_graphql(graphql_product(variants=[self.oversold_variant()]))
+
+        variant = data.variants[0]
+        self.assertEqual(variant.inventory_quantity, -3)
+        self.assertEqual(variant.inventory_policy, "CONTINUE")
+        self.assertTrue(variant.inventory_tracked)
+
+    def test_untracked_item_is_parsed(self):
+        data = product_from_graphql(
+            graphql_product(
+                variants=[self.oversold_variant(inventoryItem={"id": "i", "tracked": False})]
+            )
+        )
+
+        self.assertFalse(data.variants[0].inventory_tracked)
+
+    @patch(FETCH)
+    def test_products_update_with_oversold_variant_is_processed(self, fetch):
+        fetch.return_value = graphql_product(variants=[self.oversold_variant()])
+        event = ShopifyWebhookEvent.objects.create(
+            shop=self.shop,
+            webhook_id="wh-oversold",
+            topic="products/update",
+            shop_domain=self.shop.domain,
+            payload=webhook_payload(),
+        )
+
+        call_command("process_shopify_webhooks", stdout=StringIO())
+
+        event.refresh_from_db()
+        self.assertEqual(event.status, WebhookEventStatus.SUCCEEDED)
+        variant = ProductVariant.objects.get()
+        self.assertEqual(variant.inventory_quantity, -3)
+        self.assertEqual(variant.inventory_policy, "CONTINUE")
+        self.assertEqual(variant.stock_status, "oversold")
+        from apps.inventory.models import InventoryAlert
+
+        self.assertEqual(
+            InventoryAlert.objects.get(variant=variant, status="active").kind, "oversold"
+        )

@@ -37,6 +37,12 @@ class VariantData:
     price: Decimal
     inventory_quantity: int
     inventory_item_id: str | None
+    # Shopify only counts stock for tracked items; an untracked item's quantity is
+    # meaningless and gets no stock status or alerts.
+    inventory_tracked: bool = True
+    # DENY: Shopify stops selling at 0. CONTINUE: it keeps selling and stock goes
+    # negative (oversold), which is valid Shopify data, not an error.
+    inventory_policy: str = "DENY"
 
 
 @dataclass(frozen=True)
@@ -80,15 +86,27 @@ def _parse_price(value):
 
 
 def _parse_quantity(value):
+    """Total stock. Negative is allowed: Shopify oversells when the variant's
+    inventory policy is CONTINUE (or through POS), and the quantity then drops
+    below 0. Rejecting it would send every update of that product to ``dead``."""
     if value is None:
         return 0
+    if isinstance(value, bool):
+        raise InvalidShopifyProductData("Invalid Shopify inventory quantity.")
     try:
-        quantity = int(value)
+        return int(value)
     except (TypeError, ValueError) as error:
         raise InvalidShopifyProductData("Invalid Shopify inventory quantity.") from error
-    if quantity < 0:
-        raise InvalidShopifyProductData("Shopify inventory quantity cannot be negative.")
-    return quantity
+
+
+INVENTORY_POLICIES = ("DENY", "CONTINUE")
+
+
+def _parse_policy(value):
+    policy = str(value or "DENY").upper()
+    if policy not in INVENTORY_POLICIES:
+        raise InvalidShopifyProductData(f"Unknown Shopify inventory policy: {value!r}.")
+    return policy
 
 
 def variant_from_graphql(node):
@@ -102,6 +120,9 @@ def variant_from_graphql(node):
         price=_parse_price(node.get("price")),
         inventory_quantity=_parse_quantity(node.get("inventoryQuantity")),
         inventory_item_id=inventory_item.get("id") or None,
+        # Missing means an older payload/fixture: Shopify tracks inventory by default.
+        inventory_tracked=inventory_item.get("tracked") is not False,
+        inventory_policy=_parse_policy(node.get("inventoryPolicy")),
     )
 
 

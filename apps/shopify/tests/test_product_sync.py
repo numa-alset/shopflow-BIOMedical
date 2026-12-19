@@ -429,8 +429,10 @@ class ProductSyncServiceTests(TestCase):
                 "success": True,
                 "products_created": 1,
                 "products_updated": 0,
+                "products_failed": 0,
                 "variants_created": 2,
                 "variants_updated": 0,
+                "failed_products": [],
             },
         )
 
@@ -467,3 +469,94 @@ class ProductSyncServiceTests(TestCase):
         self.assertEqual(Product.objects.count(), 1)
 
         self.assertEqual(ProductVariant.objects.count(), 2)
+
+
+class CatalogSyncResilienceTests(TestCase):
+    """V2-37: one bad product doesn't stop the catalog; newer local stock wins."""
+
+    def setUp(self):
+        from apps.shops.models import Shop
+
+        self.shop = Shop.objects.create(name="Shop", domain="resilient.myshopify.com")
+
+    @staticmethod
+    def product(number, quantity=5, price="10.00", tracked=True):
+        return {
+            "id": f"gid://shopify/Product/{number}",
+            "title": f"Product {number}",
+            "handle": f"product-{number}",
+            "status": "ACTIVE",
+            "variants": [
+                {
+                    "id": f"gid://shopify/ProductVariant/{number}",
+                    "title": "Default",
+                    "sku": f"SKU-{number}",
+                    "price": price,
+                    "inventoryQuantity": quantity,
+                    "inventoryItem": {
+                        "id": f"gid://shopify/InventoryItem/{number}",
+                        "tracked": tracked,
+                    },
+                }
+            ],
+        }
+
+    def service(self, products):
+        return ProductSyncService(
+            product_service=MockShopifyProductService(products=products), shop=self.shop
+        )
+
+    def test_bad_product_is_skipped_and_the_rest_is_imported(self):
+        products = [self.product(1), self.product(2, price="not-a-price"), self.product(3, -2)]
+
+        stats = self.service(products).sync_products()
+
+        self.assertEqual(stats["products_created"], 2)
+        self.assertEqual(stats["products_failed"], 1)
+        self.assertEqual(stats["failed_products"][0]["product"], "gid://shopify/Product/2")
+        self.assertEqual(
+            sorted(ProductVariant.objects.values_list("sku", "inventory_quantity")),
+            [("SKU-1", 5), ("SKU-3", -2)],
+        )
+
+    def test_stock_changed_after_the_read_is_not_overwritten(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.inventory.models import InventoryMovement
+        from apps.inventory.services import record_stock_change
+
+        service = self.service([])
+        read_at = timezone.now() - timedelta(seconds=5)
+        service.sync_product(self.product(1, quantity=5))
+        variant = ProductVariant.objects.get()
+        # An inventory webhook wrote newer stock after Shopify was read.
+        record_stock_change(variant, 2, source=InventoryMovement.Source.WEBHOOK)
+
+        service.sync_product(self.product(1, quantity=5), read_at=read_at)
+
+        variant.refresh_from_db()
+        self.assertEqual(variant.inventory_quantity, 2)
+
+    def test_stock_from_before_the_read_is_updated(self):
+        from django.utils import timezone
+
+        service = self.service([])
+        service.sync_product(self.product(1, quantity=5))
+
+        service.sync_product(self.product(1, quantity=8), read_at=timezone.now())
+
+        self.assertEqual(ProductVariant.objects.get().inventory_quantity, 8)
+
+    def test_switching_tracking_off_resolves_alerts(self):
+        from apps.inventory.models import InventoryAlert
+
+        service = self.service([])
+        service.sync_product(self.product(1, quantity=-1))
+        self.assertTrue(InventoryAlert.objects.filter(status="active").exists())
+
+        service.sync_product(self.product(1, quantity=-1, tracked=False))
+
+        self.assertFalse(InventoryAlert.objects.filter(status="active").exists())
+        self.assertEqual(ProductVariant.objects.get().stock_status, "not_tracked")

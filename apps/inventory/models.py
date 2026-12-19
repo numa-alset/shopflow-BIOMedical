@@ -149,6 +149,7 @@ class InventoryAlert(models.Model):
     class Kind(models.TextChoices):
         LOW_STOCK = "low_stock", "Low stock"
         OUT_OF_STOCK = "out_of_stock", "Out of stock"
+        OVERSOLD = "oversold", "Oversold"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -168,7 +169,8 @@ class InventoryAlert(models.Model):
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
-    # ProductVariant.minimum_stock when the alert opened.
+    # ProductVariant.minimum_stock when the alert opened (0 for an oversold
+    # alert on a variant without a minimum).
     threshold = models.PositiveIntegerField()
     quantity_at_trigger = models.IntegerField()
     triggered_at = models.DateTimeField()

@@ -363,34 +363,45 @@ def collect_stock_alerts(limit=200):
 def notify_stock_alert(alert, *, resolved):
     from apps.inventory.models import InventoryAlert
 
+    Kind = InventoryAlert.Kind
     variant = alert.variant
     product = variant.product
     name = f"{product.name} ({variant.sku or variant.shopify_variant_id})"
-    out_of_stock = alert.kind == InventoryAlert.Kind.OUT_OF_STOCK
+    # (opened title, resolved title, "no longer ..." wording, severity when opened)
+    wording = {
+        Kind.OVERSOLD: ("Oversold", "No longer oversold", "oversold", Severity.CRITICAL),
+        Kind.OUT_OF_STOCK: ("Out of stock", "Back in stock", "out of stock", Severity.CRITICAL),
+        Kind.LOW_STOCK: ("Low stock", "Stock back to normal", "low on stock", Severity.WARNING),
+    }
+    opened_title, resolved_title, state, severity = wording.get(alert.kind, wording[Kind.LOW_STOCK])
     if resolved:
         quantity = alert.quantity_at_resolution
         return notify(
             shop=alert.shop,
             event_type=EventType.STOCK_ALERT_RESOLVED,
             severity=Severity.INFO,
-            title=f"{'Back in stock' if out_of_stock else 'Stock back to normal'}: {name}",
+            title=f"{resolved_title}: {name}",
             body=(
-                f"{name} is no longer {'out of stock' if out_of_stock else 'low on stock'}. "
+                f"{name} is no longer {state}. "
                 f"Stock now: {quantity if quantity is not None else 'n/a'} "
                 f"(minimum {alert.threshold})."
             ),
             dedupe_key=f"stock_alert:{alert.pk}:resolved",
             context={"alert_id": alert.pk, "variant_id": variant.pk, "kind": alert.kind},
         )
+    if alert.kind == Kind.OVERSOLD:
+        body = (
+            f"{name} is oversold: stock is {alert.quantity_at_trigger}, so "
+            f"{abs(alert.quantity_at_trigger)} unit(s) were sold that are not in stock."
+        )
+    else:
+        body = f"{name} has {alert.quantity_at_trigger} in stock, minimum is {alert.threshold}."
     return notify(
         shop=alert.shop,
         event_type=EventType.STOCK_ALERT_OPENED,
-        severity=Severity.CRITICAL if out_of_stock else Severity.WARNING,
-        title=f"{'Out of stock' if out_of_stock else 'Low stock'}: {name}",
-        body=(
-            f"{name} has {alert.quantity_at_trigger} in stock, "
-            f"minimum is {alert.threshold}."
-        ),
+        severity=severity,
+        title=f"{opened_title}: {name}",
+        body=body,
         dedupe_key=f"stock_alert:{alert.pk}:opened",
         context={"alert_id": alert.pk, "variant_id": variant.pk, "kind": alert.kind},
     )

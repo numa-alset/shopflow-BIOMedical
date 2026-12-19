@@ -22,6 +22,7 @@ def get_low_stock_variants(shop):
     """Variants with a configured minimum whose stock is below it (but > 0)."""
     return ProductVariant.objects.alive().filter(
         shop=shop,
+        inventory_tracked=True,
         inventory_quantity__gt=0,
         minimum_stock__isnull=False,
         inventory_quantity__lt=F("minimum_stock"),
@@ -29,4 +30,14 @@ def get_low_stock_variants(shop):
 
 
 def get_out_of_stock_variants(shop):
-    return ProductVariant.objects.alive().filter(shop=shop, inventory_quantity__lte=0)
+    """Tracked variants at 0 or below (oversold included). Untracked items have no stock."""
+    return ProductVariant.objects.alive().filter(
+        shop=shop, inventory_tracked=True, inventory_quantity__lte=0
+    )
+
+
+def get_oversold_variants(shop):
+    """Tracked variants below 0: sold more than was in stock."""
+    return ProductVariant.objects.alive().filter(
+        shop=shop, inventory_tracked=True, inventory_quantity__lt=0
+    )

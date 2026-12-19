@@ -1,6 +1,7 @@
 import logging
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.inventory.models import InventoryMovement
 from apps.products.models import Product
@@ -198,6 +199,7 @@ def _sync_product_from_webhook(event):
             return {"action": "skipped_stale", "product": reference.shopify_id}
 
         logger.info("Retrieving latest Shopify product: %s", reference.shopify_id)
+        read_at = timezone.now()
         shopify_product = get_shopify_product(reference.shopify_id, shop=event.shop)
 
         if not shopify_product:
@@ -217,7 +219,8 @@ def _sync_product_from_webhook(event):
             stock_source=InventoryMovement.Source.WEBHOOK,
             webhook_event=event,
         ).sync_product_data(
-            product_from_graphql(shopify_product)
+            product_from_graphql(shopify_product),
+            read_at=read_at,
         )
 
     if result["skipped_stale"]:
