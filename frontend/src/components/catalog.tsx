@@ -14,10 +14,27 @@ export function ProductGlyph({ name, index = 0 }: { name: string; index?: number
 }
 
 export function stockTone(status: ProductVariant["stock_status"]) {
-  if (status === "out_of_stock") return "out";
+  if (status === "out_of_stock" || status === "oversold") return "out";
   if (status === "low_stock") return "low";
-  if (status === "not_configured") return "unset";
+  if (status === "not_configured" || status === "not_tracked") return "unset";
   return "healthy";
+}
+
+const STOCK_LABELS: Partial<Record<ProductVariant["stock_status"], string>> = {
+  not_configured: "no minimum",
+  not_tracked: "not tracked",
+  out_of_stock: "out of stock",
+  low_stock: "low stock",
+  oversold: "oversold",
+};
+
+export function stockLabel(status: ProductVariant["stock_status"]) {
+  return STOCK_LABELS[status] ?? status.replace(/_/g, " ");
+}
+
+/** Shopify's quantity is meaningless for untracked items; negative means oversold. */
+export function needsAttention(status: ProductVariant["stock_status"]) {
+  return status === "low_stock" || status === "out_of_stock" || status === "oversold";
 }
 
 export function OrdersTable({ orders }: { orders: Order[] }) {

@@ -1,6 +1,7 @@
 import { api, fetchAll, fetchPage, session, type QueryParams } from "./client";
 import type {
   AuditEntry,
+  CurrentUser,
   InventoryAlert,
   Notification,
   NotificationRoute,
@@ -10,6 +11,7 @@ import type {
   ReconciliationRun,
   ReplayResult,
   Shop,
+  ShopCreated,
   ShopifyConnection,
   ShopStatus,
   SubscriptionHealth,
@@ -27,6 +29,17 @@ export async function login(username: string, password: string): Promise<void> {
 
 export async function fetchShops(): Promise<Shop[]> {
   const { data } = await api.get<Shop[]>("/shops/");
+  return data;
+}
+
+export async function fetchMe(): Promise<CurrentUser> {
+  const { data } = await api.get<CurrentUser>("/shops/me/");
+  return data;
+}
+
+/** Add a store of our Shopify organization (staff accounts). V2-37. */
+export async function createShop(body: { name: string; domain: string }): Promise<ShopCreated> {
+  const { data } = await api.post<ShopCreated>("/shops/", body);
   return data;
 }
 
@@ -76,6 +89,7 @@ export const manage = {
   shop: async () => (await api.get<ShopStatus>(`${M}/shop/`)).data,
   testConnection: async () => (await api.post<ShopifyConnection>(`${M}/shop/test-connection/`)).data,
   disconnect: async () => (await api.post<{ connected: false }>(`${M}/shop/disconnect/`)).data,
+  syncCatalog: async () => (await api.post<{ queued: boolean }>(`${M}/shop/sync-catalog/`)).data,
 
   // Audit log (owners and admins)
   auditLog: (params: QueryParams) => fetchPage<AuditEntry>(`${M}/audit-log/`, params),

@@ -51,7 +51,7 @@ export function OverviewPage() {
             <div className="alert-list">{alertRows.slice(0, 4).map((alert, index) => (
               <div className="alert-row" key={alert.id}>
                 <ProductGlyph name={alert.product_name} index={index} />
-                <div className="alert-copy"><strong>{alert.product_name}</strong><span>{alert.variant_sku || "No SKU"} · {alert.kind === "out_of_stock" ? "Out of stock" : `Below minimum of ${alert.threshold}`} · {timeAgo(alert.triggered_at)}</span></div>
+                <div className="alert-copy"><strong>{alert.product_name}</strong><span>{alert.variant_sku || "No SKU"} · {alert.kind === "out_of_stock" ? "Out of stock" : alert.kind === "oversold" ? `Oversold (${alert.quantity_at_trigger})` : `Below minimum of ${alert.threshold}`} · {timeAgo(alert.triggered_at)}</span></div>
                 <span className={`stock-count ${alert.current_quantity <= 0 ? "stock-zero" : ""}`}>{alert.current_quantity}<small> left</small></span>
               </div>
             ))}</div>

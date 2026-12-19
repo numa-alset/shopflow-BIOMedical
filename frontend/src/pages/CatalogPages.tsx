@@ -5,9 +5,9 @@ import { Activity, Bell, Package, RefreshCw, Search } from "lucide-react";
 import { fetchOrders, fetchProducts, fetchVariants } from "../api/endpoints";
 import type { Product } from "../api/types";
 import { useAuth } from "../auth";
-import { MinimumStockEditor, OrdersTable, ProductGlyph, stockTone } from "../components/catalog";
+import { MinimumStockEditor, needsAttention, OrdersTable, ProductGlyph, stockLabel, stockTone } from "../components/catalog";
 import { EmptyState, ErrorState, FilterTabs, LoadingState, PageHeading, StatCard, StatusPill } from "../components/ui";
-import { formatCurrency, humanize } from "../lib/format";
+import { formatCurrency } from "../lib/format";
 
 const matches = (text: string, search: string) => text.toLowerCase().includes(search.trim().toLowerCase());
 
@@ -61,7 +61,8 @@ export function InventoryPage() {
   const productByVariant = new Map<number, Product>();
   (products.data ?? []).forEach((product) => product.variants.forEach((variant) => productByVariant.set(variant.id, product)));
   const all = query.data ?? [];
-  const attention = all.filter((item) => item.stock_status === "low_stock" || item.stock_status === "out_of_stock");
+  const attention = all.filter((item) => needsAttention(item.stock_status));
+  const tracked = all.filter((item) => item.inventory_tracked);
   const variants = all.filter((variant) => {
     const matchesFilter = filter === "all" || (filter === "attention" ? attention.includes(variant) : variant.stock_status === filter);
     return matchesFilter && matches(`${productByVariant.get(variant.id)?.name ?? ""} ${variant.title} ${variant.sku ?? ""}`, search);
@@ -73,9 +74,10 @@ export function InventoryPage() {
         <button className="button button-secondary" onClick={retry}><RefreshCw size={16} /> Refresh</button>
       </PageHeading>
       <section className="inventory-summary">
-        <div className="inventory-stat"><span className="inventory-stat-icon mint"><Package size={17} /></span><div><small>Total units</small><strong>{all.reduce((total, item) => total + item.inventory_quantity, 0).toLocaleString()}</strong></div></div>
+        <div className="inventory-stat"><span className="inventory-stat-icon mint"><Package size={17} /></span><div><small>Total units</small><strong>{tracked.reduce((total, item) => total + Math.max(item.inventory_quantity, 0), 0).toLocaleString()}</strong></div></div>
         <div className="inventory-stat"><span className="inventory-stat-icon yellow"><Bell size={17} /></span><div><small>Low stock</small><strong>{all.filter((item) => item.stock_status === "low_stock").length}</strong></div></div>
         <div className="inventory-stat"><span className="inventory-stat-icon peach"><Activity size={17} /></span><div><small>Out of stock</small><strong>{all.filter((item) => item.stock_status === "out_of_stock").length}</strong></div></div>
+        <div className="inventory-stat"><span className="inventory-stat-icon peach"><Activity size={17} /></span><div><small>Oversold</small><strong>{all.filter((item) => item.stock_status === "oversold").length}</strong></div></div>
       </section>
       <section className="panel list-panel">
         <div className="list-toolbar inventory-toolbar"><div><h2>Stock levels <span className="count-badge">{all.length}</span></h2><p>Quantities come from Shopify; the minimum is kept in ShopFlow</p></div><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU or product..." /></label></div>
@@ -87,8 +89,8 @@ export function InventoryPage() {
               return <tr key={variant.id}>
                 <td><div className="product-cell"><ProductGlyph name={product?.name ?? variant.title} index={index} /><div><strong>{product?.name ?? "Product"}</strong><small>{variant.title}</small></div></div></td>
                 <td className="sku-cell">{variant.sku || "—"}</td>
-                <td><span className={`stock-status ${stockTone(variant.stock_status)}`}><i />{variant.stock_status === "not_configured" ? "no minimum" : humanize(variant.stock_status).toLowerCase()}</span></td>
-                <td><span className={`inventory-number ${variant.inventory_quantity <= 0 ? "danger-text" : ""}`}>{variant.inventory_quantity.toLocaleString()} <small>units</small></span></td>
+                <td><span className={`stock-status ${stockTone(variant.stock_status)}`}><i />{stockLabel(variant.stock_status)}</span>{variant.inventory_policy === "CONTINUE" && <small className="cell-subtitle">keeps selling at 0</small>}</td>
+                <td>{variant.inventory_tracked ? <span className={`inventory-number ${variant.inventory_quantity <= 0 ? "danger-text" : ""}`}>{variant.inventory_quantity.toLocaleString()} <small>units</small>{variant.inventory_quantity < 0 && <small className="cell-subtitle">{Math.abs(variant.inventory_quantity)} sold without stock</small>}</span> : <span className="muted-text">—</span>}</td>
                 <td className="align-right"><MinimumStockEditor variantId={variant.id} value={variant.minimum_stock} canEdit={canManage} /></td>
               </tr>;
             })}</tbody></table></div>

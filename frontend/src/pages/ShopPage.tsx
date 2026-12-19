@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CircleHelp, KeyRound, PlugZap, RefreshCw, Unplug, Webhook } from "lucide-react";
+import { Activity, CircleHelp, KeyRound, PackageSearch, PlugZap, RefreshCw, Store, Unplug, Webhook } from "lucide-react";
 import { manage } from "../api/endpoints";
 import { useAuth } from "../auth";
+import { AddStoreForm } from "../components/AddStoreForm";
 import { useToast } from "../components/toast";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState, PageHeading, ReadOnlyHint, StatusPill } from "../components/ui";
 import { apiErrorMessage, httpStatus } from "../lib/errors";
@@ -10,7 +11,7 @@ import { formatDate, timeAgo } from "../lib/format";
 import { keys, useShopStatus } from "../lib/queries";
 
 export function ShopPage() {
-  const { canManage } = useAuth();
+  const { canManage, canAddShops, selectShop } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
   const shop = useShopStatus();
@@ -47,6 +48,12 @@ export function ShopPage() {
     },
   });
 
+  const syncCatalog = useMutation({
+    mutationFn: manage.syncCatalog,
+    onSuccess: () => toast.success("Catalog sync queued. Products and stock update in the next minutes."),
+    onError: (error) => toast.error(httpStatus(error) === 409 ? "Test the connection first: the shop is not connected." : apiErrorMessage(error)),
+  });
+
   if (shop.isLoading) return <LoadingState />;
   if (shop.isError || !shop.data) return <ErrorState message={apiErrorMessage(shop.error)} onRetry={() => void shop.refetch()} />;
   const data = shop.data;
@@ -79,6 +86,18 @@ export function ShopPage() {
         <div className="settings-footnote"><CircleHelp size={15} /><span>Credentials (client ID and secret) are set on the backend and never shown here. A new token is requested automatically on the next Shopify call.</span></div>
       </section>
 
+      <section className="panel settings-panel">
+        <div className="list-toolbar">
+          <div>
+            <h2><PackageSearch size={16} /> Catalog</h2>
+            <p>Products and stock come from Shopify through webhooks. A full sync also runs every night at 01:45 UTC and after each (re)connection, so missed webhooks are caught up.</p>
+          </div>
+          {canManage ? (
+            <button className="button button-secondary" disabled={syncCatalog.isPending || data.connection_status !== "connected"} title={data.connection_status === "connected" ? undefined : "Test the connection first"} onClick={() => syncCatalog.mutate()}>{syncCatalog.isPending ? <span className="spinner spinner-small" /> : <RefreshCw size={16} />} Sync catalog now</button>
+          ) : <ReadOnlyHint />}
+        </div>
+      </section>
+
       <section className="panel list-panel">
         <div className="list-toolbar">
           <div>
@@ -106,6 +125,17 @@ export function ShopPage() {
           </table></div>
         )}
       </section>
+
+      {canAddShops && (
+        <section className="panel settings-panel">
+          <div className="settings-title"><span className="shopify-mark"><Store size={18} /></span><div><h2>Add another store</h2><p>Stores of the same Shopify organization share the app credentials. Switch between stores with the shop selector.</p></div></div>
+          <AddStoreForm onAdded={(result) => {
+            if (result.catalog_sync_queued) toast.success(`${result.shop.name} is connected. The first catalog sync is running.`);
+            else toast.error(`${result.shop.name} was added, but the connection failed: ${result.connection_error || "unknown error"}. Install the app on the store, then test the connection.`);
+            selectShop(result.shop.id);
+          }} />
+        </section>
+      )}
 
       <ConfirmDialog open={confirmDisconnect} danger title="Disconnect from Shopify?" confirmLabel="Disconnect" pending={disconnect.isPending}
         body={<p>The stored access token is deleted and the shop is marked disconnected. Data that was already synced stays. Reconciliation can't run until a connection test succeeds again, which requests a new token and re-syncs the webhook subscriptions. The action is recorded in the audit log.</p>}

@@ -14,9 +14,10 @@ export interface Paginated<T> {
 }
 
 // ---------------------------------------------------------------- catalog
-export type ProductVariant = Omit<Schemas["ProductVariant"], "stock_status"> & {
-  stock_status: "out_of_stock" | "low_stock" | "not_configured" | "normal";
-};
+export type ProductVariant = Schemas["ProductVariant"];
+export type StockStatus = ProductVariant["stock_status"];
+export type CurrentUser = Schemas["CurrentUser"];
+export type ShopCreated = Schemas["ShopCreated"];
 export type Product = Omit<Schemas["Product"], "variants"> & { variants: ProductVariant[] };
 export type Order = Schemas["Order"];
 export type OrderStatus = Order["status"];

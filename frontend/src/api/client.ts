@@ -31,7 +31,7 @@ export const AUTH_EXPIRED_EVENT = "shopflow:auth-expired";
 api.interceptors.request.use((config) => {
   const token = session.access;
   if (token) config.headers.Authorization = `Bearer ${token}`;
-  const isShopScoped = !config.url?.startsWith("/auth/") && config.url !== "/shops/";
+  const isShopScoped = !config.url?.startsWith("/auth/") && !config.url?.startsWith("/shops/");
   if (isShopScoped && session.shopId) {
     config.params = { shop_id: session.shopId, ...config.params };
   }

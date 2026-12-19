@@ -566,6 +566,25 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/manage/shop/sync-catalog/:
+    post:
+      operationId: manage_shop_sync_catalog_create
+      description: |-
+        ``POST``: queue a full catalog sync of the shop now (V2-37, owners/admins, audited).
+        It also runs every night at 01:45 UTC.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          description: No response body
   /api/manage/shop/test-connection/:
     post:
       operationId: manage_shop_test_connection_create
@@ -1196,7 +1215,12 @@ paths:
   /api/shops/:
     get:
       operationId: shops_list
-      description: Shops the current user belongs to (used by the UI shop selector).
+      description: |-
+        Shops the current user belongs to (used by the UI shop selector).
+
+        ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
+        the caller becomes its owner, the connection is tested and the first catalog
+        sync is queued.
       parameters:
       - name: ordering
         required: false
@@ -1222,6 +1246,52 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ShopMembership'
+          description: ''
+    post:
+      operationId: shops_create
+      description: |-
+        Shops the current user belongs to (used by the UI shop selector).
+
+        ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
+        the caller becomes its owner, the connection is tested and the first catalog
+        sync is queued.
+      tags:
+      - shops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShopCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShopCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShopCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopCreated'
+          description: ''
+  /api/shops/me/:
+    get:
+      operationId: shops_me_retrieve
+      description: Who is signed in, and what they may do outside a shop.
+      tags:
+      - shops
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
           description: ''
 components:
   schemas:
@@ -1374,6 +1444,19 @@ components:
       description: |-
         * `slack` - Slack
         * `email` - E-mail
+    CurrentUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        can_add_shops:
+          type: boolean
+      required:
+      - can_add_shops
+      - id
+      - username
     EventTypeEnum:
       enum:
       - stock_alert.opened
@@ -1390,14 +1473,24 @@ components:
         * `shop.connection_error` - Shopify connection error
         * `shop.uninstalled` - App uninstalled
         * `reconciliation.attention` - Reconciliation needs attention
+    InventoryPolicyEnum:
+      enum:
+      - DENY
+      - CONTINUE
+      type: string
+      description: |-
+        * `DENY` - Stop selling at 0
+        * `CONTINUE` - Keep selling (can go negative)
     KindEnum:
       enum:
       - low_stock
       - out_of_stock
+      - oversold
       type: string
       description: |-
         * `low_stock` - Low stock
         * `out_of_stock` - Out of stock
+        * `oversold` - Oversold
     Notification:
       type: object
       properties:
@@ -1914,6 +2007,13 @@ components:
         inventory_quantity:
           type: integer
           readOnly: true
+        inventory_tracked:
+          type: boolean
+          readOnly: true
+        inventory_policy:
+          allOf:
+          - $ref: '#/components/schemas/InventoryPolicyEnum'
+          readOnly: true
         minimum_stock:
           type: integer
           maximum: 9223372036854775807
@@ -1921,7 +2021,8 @@ components:
           format: int64
           nullable: true
         stock_status:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/StockStatusEnum'
           readOnly: true
         created_at:
           type: string
@@ -1934,7 +2035,9 @@ components:
       required:
       - created_at
       - id
+      - inventory_policy
       - inventory_quantity
+      - inventory_tracked
       - price
       - shopify_variant_id
       - stock_status
@@ -2104,6 +2207,35 @@ components:
         * `info` - Info
         * `warning` - Warning
         * `critical` - Critical
+    ShopCreateRequest:
+      type: object
+      description: A store of our Shopify organization (V2-37). The app must be installed
+        on it.
+      properties:
+        name:
+          type: string
+          default: ''
+          maxLength: 255
+        domain:
+          type: string
+          minLength: 1
+          description: Store handle or <store>.myshopify.com domain.
+          maxLength: 255
+      required:
+      - domain
+    ShopCreated:
+      type: object
+      properties:
+        shop:
+          $ref: '#/components/schemas/ShopMembership'
+        connection_error:
+          type: string
+        catalog_sync_queued:
+          type: boolean
+      required:
+      - catalog_sync_queued
+      - connection_error
+      - shop
     ShopMembership:
       type: object
       properties:
@@ -2171,6 +2303,22 @@ components:
       - last_error
       - name
       - subscriptions
+    StockStatusEnum:
+      enum:
+      - not_tracked
+      - oversold
+      - out_of_stock
+      - not_configured
+      - low_stock
+      - normal
+      type: string
+      description: |-
+        * `not_tracked` - not_tracked
+        * `oversold` - oversold
+        * `out_of_stock` - out_of_stock
+        * `not_configured` - not_configured
+        * `low_stock` - low_stock
+        * `normal` - normal
     TokenObtainPair:
       type: object
       properties:

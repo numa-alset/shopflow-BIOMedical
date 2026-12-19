@@ -37,10 +37,10 @@ export function EmptyState({ message, icon: Icon = Package }: { message: string;
 
 const TONES: Record<string, "success" | "danger" | "info" | "warning" | "neutral"> = {
   completed: "success", active: "success", succeeded: "success", sent: "success", connected: "success", resolved: "success", healthy: "success",
-  cancelled: "danger", dead: "danger", failed: "danger", error: "danger", critical: "danger", out_of_stock: "danger",
+  cancelled: "danger", dead: "danger", failed: "danger", error: "danger", critical: "danger", out_of_stock: "danger", oversold: "danger",
   shipped: "info", processing: "info", running: "info", info: "info", confirmed: "info", manual: "info",
   pending: "warning", retry: "warning", skipped: "warning", warning: "warning", low_stock: "warning", missing: "warning", disconnected: "warning",
-  scheduled: "neutral", draft: "neutral", archived: "neutral",
+  scheduled: "neutral", draft: "neutral", archived: "neutral", not_tracked: "neutral",
 };
 
 export function StatusPill({ status, label, tone }: { status: string; label?: string; tone?: keyof typeof TONE_CLASSES }) {

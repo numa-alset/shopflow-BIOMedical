@@ -319,6 +319,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/shop/sync-catalog/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description ``POST``: queue a full catalog sync of the shop now (V2-37, owners/admins, audited).
+         *     It also runs every night at 01:45 UTC.
+         */
+        post: operations["manage_shop_sync_catalog_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/shop/test-connection/": {
         parameters: {
             query?: never;
@@ -707,8 +727,38 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Shops the current user belongs to (used by the UI shop selector). */
+        /**
+         * @description Shops the current user belongs to (used by the UI shop selector).
+         *
+         *     ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
+         *     the caller becomes its owner, the connection is tested and the first catalog
+         *     sync is queued.
+         */
         get: operations["shops_list"];
+        put?: never;
+        /**
+         * @description Shops the current user belongs to (used by the UI shop selector).
+         *
+         *     ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
+         *     the caller becomes its owner, the connection is tested and the first catalog
+         *     sync is queued.
+         */
+        post: operations["shops_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shops/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who is signed in, and what they may do outside a shop. */
+        get: operations["shops_me_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -773,6 +823,11 @@ export interface components {
          * @enum {string}
          */
         ChannelEnum: "slack" | "email";
+        CurrentUser: {
+            id: number;
+            username: string;
+            can_add_shops: boolean;
+        };
         /**
          * @description * `stock_alert.opened` - Low / out of stock (opened)
          *     * `stock_alert.resolved` - Stock back to normal
@@ -784,11 +839,18 @@ export interface components {
          */
         EventTypeEnum: "stock_alert.opened" | "stock_alert.resolved" | "webhook_event.dead" | "shop.connection_error" | "shop.uninstalled" | "reconciliation.attention";
         /**
-         * @description * `low_stock` - Low stock
-         *     * `out_of_stock` - Out of stock
+         * @description * `DENY` - Stop selling at 0
+         *     * `CONTINUE` - Keep selling (can go negative)
          * @enum {string}
          */
-        KindEnum: "low_stock" | "out_of_stock";
+        InventoryPolicyEnum: "DENY" | "CONTINUE";
+        /**
+         * @description * `low_stock` - Low stock
+         *     * `out_of_stock` - Out of stock
+         *     * `oversold` - Oversold
+         * @enum {string}
+         */
+        KindEnum: "low_stock" | "out_of_stock" | "oversold";
         Notification: {
             readonly id: number;
             readonly event_type: components["schemas"]["EventTypeEnum"];
@@ -1031,9 +1093,11 @@ export interface components {
             /** Format: decimal */
             price: string;
             readonly inventory_quantity: number;
+            readonly inventory_tracked: boolean;
+            readonly inventory_policy: components["schemas"]["InventoryPolicyEnum"];
             /** Format: int64 */
             minimum_stock?: number | null;
-            readonly stock_status: string;
+            readonly stock_status: components["schemas"]["StockStatusEnum"];
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -1106,6 +1170,18 @@ export interface components {
          * @enum {string}
          */
         SeverityEnum: "info" | "warning" | "critical";
+        /** @description A store of our Shopify organization (V2-37). The app must be installed on it. */
+        ShopCreateRequest: {
+            /** @default  */
+            name: string;
+            /** @description Store handle or <store>.myshopify.com domain. */
+            domain: string;
+        };
+        ShopCreated: {
+            shop: components["schemas"]["ShopMembership"];
+            connection_error: string;
+            catalog_sync_queued: boolean;
+        };
         ShopMembership: {
             readonly id: number;
             readonly name: string;
@@ -1129,6 +1205,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * @description * `not_tracked` - not_tracked
+         *     * `oversold` - oversold
+         *     * `out_of_stock` - out_of_stock
+         *     * `not_configured` - not_configured
+         *     * `low_stock` - low_stock
+         *     * `normal` - normal
+         * @enum {string}
+         */
+        StockStatusEnum: "not_tracked" | "oversold" | "out_of_stock" | "not_configured" | "low_stock" | "normal";
         TokenObtainPair: {
             readonly access: string;
             readonly refresh: string;
@@ -1699,6 +1785,27 @@ export interface operations {
             };
         };
     };
+    manage_shop_sync_catalog_create: {
+        parameters: {
+            query?: {
+                /** @description Required when you belong to more than one active shop. */
+                shop_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     manage_shop_test_connection_create: {
         parameters: {
             query?: never;
@@ -2265,6 +2372,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShopMembership"][];
+                };
+            };
+        };
+    };
+    shops_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShopCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ShopCreateRequest"];
+                "multipart/form-data": components["schemas"]["ShopCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopCreated"];
+                };
+            };
+        };
+    };
+    shops_me_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
                 };
             };
         };

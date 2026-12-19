@@ -9,7 +9,7 @@ export function apiErrorMessage(error: unknown, fallback = "Something went wrong
     if (status === 429) return "Too many requests. Wait a moment and try again.";
     if (data && typeof data === "object") {
       const body = data as Record<string, unknown>;
-      for (const key of ["detail", "error", "non_field_errors", "minimum_stock"]) {
+      for (const key of ["detail", "error", "non_field_errors", "minimum_stock", "domain", "name"]) {
         const value = body[key];
         if (typeof value === "string") return value;
         if (Array.isArray(value) && typeof value[0] === "string") return value[0];
