@@ -179,7 +179,7 @@ curl https://erp.example.com/readyz      # {"status": "ok", "detail": "ok"}
 ### 4.6 Connect the Shopify stores
 
 1. Sign in to the dashboard with a **staff** account (the superuser). Without a shop it shows
-   "Add your first store"; later stores: Settings → **Add another store** (or
+   "Add your first store"; later stores: **Shop connection** → **Add another store** (or
    `POST /api/shops/` with `name` and `domain`). All stores must belong to the Shopify
    organization of the app, and the app must be installed on each (ADR 0001).
 2. Adding a store makes you its owner, tests the connection, creates the webhook subscriptions
@@ -284,7 +284,7 @@ Any platform works if it can run the same image with four commands and a one-off
 | Dead webhook events | fix the cause, then `replay_webhook_events --all-dead [--topic …]` or the admin action |
 | Redis / Celery down | webhooks are still stored; bring Redis back, the sweeper drains the backlog. Long outage: `process_shopify_webhooks --watch` |
 | Stock looks wrong | `reconcile_inventory --shop-id N`, check the `ReconciliationRun` and `InventoryMovement` history |
-| Products missing | Settings → **Sync catalog now** (or `sync_shopify_products --shop-id N`); the nightly sync at 01:45 UTC catches up too |
+| Products missing | Shop connection → **Sync catalog now** (or `sync_shopify_products --shop-id N`); the nightly sync at 01:45 UTC catches up too |
 | Negative stock / "oversold" | valid Shopify data (inventory policy *continue selling*). An oversold alert is open until stock is back at 0 or more |
 | Webhooks stopped arriving | `sync_webhook_subscriptions --shop-id N`; check `WebhookSubscription` status and `last_error` |
 | Shop shows `error` | read `shopify_last_error`; fix credentials; Test connection again |

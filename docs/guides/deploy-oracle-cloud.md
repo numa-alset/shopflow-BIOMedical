@@ -139,7 +139,7 @@ yet, or port 80 is blocked in one of the two firewalls (step 2).
 2. "Add your first store": name + `store.myshopify.com`. ShopFlow tests the connection,
    creates the webhook subscriptions and queues the first catalog sync (products, stock and
    alerts for variants that are already low or oversold).
-3. More stores: Settings (Shop connection) → **Add another store**. Switch with the shop
+3. More stores: **Shop connection** → **Add another store**. Switch with the shop
    selector. Every store of the organization uses the same app credentials.
 4. Give other people access in `/admin/` → Shop memberships (owner, admin or staff per store).
    Accounts are created by a staff user (`/admin/` or `POST /api/auth/register/`).
@@ -171,7 +171,7 @@ docker compose start web celery_worker celery_beat
 
 - [ ] `https://<host>/readyz` → `{"status": "ok"}`
 - [ ] `docker compose exec celery_worker celery -A config inspect ping` → 1 node online
-- [ ] Dashboard → Settings: store **Connected**, webhook subscriptions **healthy**
+- [ ] Dashboard → Shop connection: store **Connected**, webhook subscriptions **healthy**
 - [ ] Inventory shows the products after the first sync (a minute or two)
 - [ ] Change stock in Shopify → Webhook events shows a new succeeded `inventory_levels/update`,
       and the quantity changes in Inventory
