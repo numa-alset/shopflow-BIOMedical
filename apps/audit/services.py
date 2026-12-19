@@ -39,6 +39,7 @@ _SECRET_KEY = re.compile(r"(?i)(token|secret|password|passwd|api_?key|credential
 class Action:
     """Action names. Kept in one place so the API (V2-19) can filter by them."""
 
+    SHOP_CREATED = "shop.created"
     SHOP_CONNECTION_TESTED = "shop.connection_tested"
     SHOP_DISCONNECTED = "shop.disconnected"
     SHOP_UNINSTALLED = "shop.uninstalled"

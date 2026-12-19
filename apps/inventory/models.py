@@ -110,7 +110,7 @@ class ReconciliationRun(models.Model):
     variants_failed = models.PositiveIntegerField(default=0)
     # A difference left alone because the variant changed while the run was reading.
     variants_skipped_recent = models.PositiveIntegerField(default=0)
-    # Listed by Shopify but not known locally; the next catalog sync brings them in.
+    # Listed by Shopify but not known locally; the nightly catalog sync (V2-37) brings them in.
     variants_unknown = models.PositiveIntegerField(default=0)
     products_soft_deleted = models.PositiveIntegerField(default=0)
     variants_soft_deleted = models.PositiveIntegerField(default=0)

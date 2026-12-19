@@ -71,6 +71,52 @@ def reconcile_inventory_shop(shop_id, trigger="scheduled", actor_id=None):
     reconcile_inventory(shop, trigger=trigger, actor=actor)
 
 
+@shared_task(name="shopify.sync_catalog_all")
+def sync_catalog_all():
+    """Nightly catalog sync (V2-37), one task per connected shop.
+
+    Safety net for missed products/create and products/update webhooks, and the
+    path that brings in the variants reconciliation reports as unknown. Runs
+    before the nightly reconciliation.
+    """
+    shop_ids = Shop.objects.filter(
+        is_active=True,
+        shopify_connection_status=Shop.ShopifyConnectionStatus.CONNECTED,
+    ).values_list("pk", flat=True)
+    for shop_id in shop_ids:
+        sync_catalog_shop.delay(shop_id)
+
+
+@shared_task(name="shopify.sync_catalog_shop", soft_time_limit=1700, time_limit=1800)
+def sync_catalog_shop(shop_id, actor_id=None):
+    """Full catalog sync of one shop, then open alerts for variants already low.
+
+    ``actor_id`` set = started by a person (new store, "Sync now"): audited.
+    Safe to run twice at once: each product is written under its own row lock.
+    """
+    from django.contrib.auth import get_user_model
+
+    from apps.inventory.alerts import refresh_shop_alerts
+    from apps.shopify.services.product_sync import run_manual_sync, sync_products
+
+    shop = Shop.objects.filter(pk=shop_id, is_active=True).first()
+    if shop is None:
+        return None  # uninstalled or deactivated since the job was queued
+    if actor_id is not None:
+        actor = get_user_model().objects.filter(pk=actor_id).first()
+        stats = run_manual_sync(shop, actor=actor)
+    else:
+        stats = sync_products(shop=shop)
+    alerts = refresh_shop_alerts(shop)
+    logger.info(
+        "Catalog sync finished for shop %s: %s (alerts %s)",
+        shop.pk,
+        {key: value for key, value in stats.items() if key != "failed_products"},
+        alerts,
+    )
+    return {**stats, "alerts": alerts}
+
+
 @shared_task(name="shopify.apply_customer_data_retention")
 def apply_customer_data_retention():
     """Daily GDPR retention (V2-29): anonymise old orders and payloads, clear old exports.
