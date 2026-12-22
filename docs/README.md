@@ -10,6 +10,7 @@ Start here. Everything is Markdown with Mermaid diagrams, so GitHub renders it i
 | run tests like CI, or check a flow by hand | [guides/testing.md](guides/testing.md) |
 | deploy staging or production | [guides/deployment.md](guides/deployment.md), then the checklist [runbooks/deploy.md](runbooks/deploy.md) |
 | deploy on the free Oracle Cloud VM | [guides/deploy-oracle-cloud.md](guides/deploy-oracle-cloud.md) |
+| deploy to AWS EC2 automatically after a merge | [guides/deploy-ec2.md](guides/deploy-ec2.md) |
 | know what an env variable does | [guides/configuration.md](guides/configuration.md) |
 | use the management API (events, notifications, alerts…) | [guides/management-api.md](guides/management-api.md), live at `/api/docs/` |
 | see metrics, traces, the Grafana dashboard and alert rules | [guides/monitoring.md](guides/monitoring.md) |
@@ -38,6 +39,7 @@ docs/
 │   ├── testing.md                suite, PostgreSQL, CI checks, manual scenarios
 │   ├── deployment.md             environments, first deploy, routine deploy, rollback, ops
 │   ├── deploy-oracle-cloud.md    step by step on the Always Free Oracle VM
+│   ├── deploy-ec2.md             automatic deployment from GitHub Actions to EC2
 │   ├── configuration.md          every environment variable
 │   ├── management-api.md         /api/manage/ endpoints, roles, examples
 │   └── monitoring.md             Prometheus metrics, OpenTelemetry, Grafana, alert rules

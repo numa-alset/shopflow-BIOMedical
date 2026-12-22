@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a PR's run, but never interrupts a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -178,3 +179,71 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs web || true
+
+  # Continuous deployment (V2-38): a green push to staging (= a merged PR) goes to the EC2
+  # server. Skipped until the repository variable EC2_HOST exists. Guide: docs/guides/deploy-ec2.md
+  deploy:
+    name: Deploy staging (EC2)
+    needs: [lint, test, deploy-check, frontend, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && vars.EC2_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging
+    env:
+      APP_DIR: ${{ vars.EC2_APP_DIR || '/srv/shopflow' }}
+      WEB_DIR: ${{ vars.EC2_WEB_DIR || '/srv/shopflow-web' }}
+      IMAGE: shopflow-backend:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Set up SSH
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
+          EC2_KNOWN_HOSTS: ${{ vars.EC2_KNOWN_HOSTS }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host server
+            HostName $EC2_HOST
+            User $EC2_USER
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+          CONFIG
+          echo "SERVER_ARCH=$(ssh server uname -m)" >> "$GITHUB_ENV"
+      # Built here, not on the server: a free-tier instance has too little memory for it.
+      - name: Emulate ARM (Graviton instances only)
+        if: env.SERVER_ARCH == 'aarch64'
+        uses: docker/setup-qemu-action@v3
+      - name: Build the image
+        run: |
+          case "$SERVER_ARCH" in
+            aarch64) platform=linux/arm64 ;;
+            x86_64) platform=linux/amd64 ;;
+            *) echo "::error::Unknown server architecture: $SERVER_ARCH"; exit 1 ;;
+          esac
+          docker build --platform "$platform" --build-arg GIT_SHA="$GITHUB_SHA" -t "$IMAGE" .
+      - name: Build the dashboard
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Copy the image to the server
+        run: docker save "$IMAGE" | gzip | ssh server docker load
+      - name: Migrate and restart
+        run: ssh server "APP_DIR='$APP_DIR' bash -s -- '$GITHUB_SHA'" < deploy/deploy.sh
+      - name: Update the dashboard
+        run: |
+          if ssh server "test -d '$WEB_DIR'"; then
+            tar -C frontend/dist -cz . | ssh server "sudo tar -C '$WEB_DIR' --no-same-owner -xz"
+          else
+            echo "::warning::$WEB_DIR does not exist on the server, so the dashboard was not updated. Set the variable EC2_WEB_DIR."
+          fi

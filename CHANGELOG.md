@@ -2,6 +2,10 @@
 
 ## [Unreleased] – staging
 
+### Added (V2-38)
+- Continuous deployment: a green push to `staging` is built by GitHub Actions and released on the
+  EC2 server (database dump, migrations, health check, automatic rollback). `docs/guides/deploy-ec2.md`.
+
 ### Changed (V2-22, orders mirror Shopify like products)
 - Orders are kept current through `orders/updated` and `orders/delete`, not only imported by
   `orders/create`: payment, fulfillment, cancellation, line items and total follow Shopify.
