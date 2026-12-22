@@ -146,6 +146,7 @@ with several gunicorn workers the limits apply per worker until a shared cache
 
 ```bash
 python manage.py sync_shopify_products --shop-id 1
+python manage.py sync_shopify_orders --shop-id 1
 python manage.py sync_webhook_subscriptions --shop-id 1  # needs SHOPIFY_WEBHOOK_BASE_URL
 python manage.py process_shopify_webhooks --watch
 ```
@@ -172,7 +173,7 @@ List endpoints are paginated (`?page=`, `?page_size=` up to 200) and support `?s
 | `POST` | `/api/shopify/test-connection/` · `/api/shopify/disconnect/` | owner / admin |
 | `POST` | `/api/shopify/webhooks/` | Shopify (HMAC) |
 
-Products are read-only on purpose: they are created and edited in Shopify.
+Products and orders are read-only on purpose: they are created and edited in Shopify.
 
 ## Tests
 
@@ -180,7 +181,7 @@ Products are read-only on purpose: they are created and edited in Shopify.
 python manage.py test
 ```
 
-417 tests cover stock-status rules, sync mapping and validation, order idempotency,
+573 tests cover stock-status rules, sync mapping and validation, order idempotency,
 webhook HMAC and deduplication, tenant isolation, permissions, credential encryption,
 and production settings guards. Shopify is mocked at the HTTP boundary. Live tests
 against a development store run only when `RUN_SHOPIFY_INTEGRATION_TESTS=1`.

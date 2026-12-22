@@ -97,6 +97,7 @@ def sync_catalog_shop(shop_id, actor_id=None):
     from django.contrib.auth import get_user_model
 
     from apps.inventory.alerts import refresh_shop_alerts
+    from apps.shopify.services.order_sync import link_order_items
     from apps.shopify.services.product_sync import run_manual_sync, sync_products
 
     shop = Shop.objects.filter(pk=shop_id, is_active=True).first()
@@ -108,6 +109,7 @@ def sync_catalog_shop(shop_id, actor_id=None):
     else:
         stats = sync_products(shop=shop)
     alerts = refresh_shop_alerts(shop)
+    link_order_items(shop)
     logger.info(
         "Catalog sync finished for shop %s: %s (alerts %s)",
         shop.pk,
@@ -115,6 +117,48 @@ def sync_catalog_shop(shop_id, actor_id=None):
         alerts,
     )
     return {**stats, "alerts": alerts}
+
+
+@shared_task(name="shopify.sync_orders_all")
+def sync_orders_all():
+    """Nightly order sync (V2-22), one task per connected shop.
+
+    Safety net for missed orders/create and orders/updated webhooks. Runs after the
+    catalog sync, so line items find their variants.
+    """
+    shop_ids = Shop.objects.filter(
+        is_active=True,
+        shopify_connection_status=Shop.ShopifyConnectionStatus.CONNECTED,
+    ).values_list("pk", flat=True)
+    for shop_id in shop_ids:
+        sync_orders_shop.delay(shop_id)
+
+
+@shared_task(name="shopify.sync_orders_shop", soft_time_limit=1700, time_limit=1800)
+def sync_orders_shop(shop_id, actor_id=None):
+    """Full order sync of one shop: first import, nightly, or "Sync orders now".
+
+    ``actor_id`` set = started by a person: audited. Safe to run twice at once:
+    each order is written under its own row lock.
+    """
+    from django.contrib.auth import get_user_model
+
+    from apps.shopify.services.order_sync import run_manual_order_sync, sync_orders
+
+    shop = Shop.objects.filter(pk=shop_id, is_active=True).first()
+    if shop is None:
+        return None  # uninstalled or deactivated since the job was queued
+    if actor_id is not None:
+        actor = get_user_model().objects.filter(pk=actor_id).first()
+        stats = run_manual_order_sync(shop, actor=actor)
+    else:
+        stats = sync_orders(shop=shop)
+    logger.info(
+        "Order sync finished for shop %s: %s",
+        shop.pk,
+        {key: value for key, value in stats.items() if key != "failed_orders"},
+    )
+    return stats
 
 
 @shared_task(name="shopify.apply_customer_data_retention")

@@ -233,6 +233,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shopify.sync_catalog_all",
         "schedule": crontab(hour=1, minute=45),
     },
+    # Full order sync (V2-22): orders whose webhooks were missed. After the catalog, so
+    # line items find their variants; before the retention job, which anonymises old ones.
+    "order-sync-nightly": {
+        "task": "shopify.sync_orders_all",
+        "schedule": crontab(hour=2, minute=10),
+    },
     "inventory-reconciliation-nightly": {
         "task": "shopify.reconcile_inventory_all",
         "schedule": crontab(hour=2, minute=30),

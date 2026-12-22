@@ -42,7 +42,7 @@ Rules:
 | Redis | 7 | broker only, no persistence needed; managed or a container |
 | Reverse proxy | TLS termination, serves the SPA, forwards `/api`, `/admin`, `/static` | Caddy, nginx, a cloud load balancer |
 | Public HTTPS hostname | e.g. `erp.example.com` | Shopify delivers webhooks to it |
-| Shopify custom app | client ID + secret, scopes `read_products`, `read_inventory`, `read_orders` | one app for every connected store (ADR 0001) |
+| Shopify custom app | client ID + secret, scopes `read_products`, `read_inventory`, `read_orders` (plus `read_all_orders` to import orders older than 60 days) | one app for every connected store (ADR 0001) |
 | Sentry project | optional | DSN |
 
 Processes (one image, four roles):
@@ -207,6 +207,7 @@ Celery Beat runs everything; no cron is needed for the application:
 | Webhook sweeper | every 60 s | `shopify.requeue_due_events` |
 | Notification dispatch | every 60 s | `notifications.dispatch_due` |
 | Catalog sync (V2-37) | 01:45 | `shopify.sync_catalog_all` |
+| Order sync (V2-22) | 02:10 | `shopify.sync_orders_all` |
 | Inventory reconciliation | 02:30 | `shopify.reconcile_inventory_all` |
 | Webhook subscription sync | 03:15 | `shopify.sync_webhook_subscriptions_all` |
 | Customer data retention (GDPR) | 04:00 | `shopify.apply_customer_data_retention` |
@@ -285,6 +286,7 @@ Any platform works if it can run the same image with four commands and a one-off
 | Redis / Celery down | webhooks are still stored; bring Redis back, the sweeper drains the backlog. Long outage: `process_shopify_webhooks --watch` |
 | Stock looks wrong | `reconcile_inventory --shop-id N`, check the `ReconciliationRun` and `InventoryMovement` history |
 | Products missing | Shop connection → **Sync catalog now** (or `sync_shopify_products --shop-id N`); the nightly sync at 01:45 UTC catches up too |
+| Orders missing or outdated | Shop connection → **Sync orders now** (or `sync_shopify_orders --shop-id N`); nightly at 02:10 UTC. Orders older than 60 days need the `read_all_orders` scope |
 | Negative stock / "oversold" | valid Shopify data (inventory policy *continue selling*). An oversold alert is open until stock is back at 0 or more |
 | Webhooks stopped arriving | `sync_webhook_subscriptions --shop-id N`; check `WebhookSubscription` status and `last_error` |
 | Shop shows `error` | read `shopify_last_error`; fix credentials; Test connection again |

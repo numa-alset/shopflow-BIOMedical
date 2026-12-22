@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 from apps.orders.models import Order
 from apps.products.models import Product, ProductVariant
 from apps.shopify.models import ShopifyWebhookEvent
+from apps.shopify.services.order_payloads import order_from_webhook
 from apps.shopify.services.order_sync import OrderSyncService
 from apps.shopify.services.product_sync import ProductSyncService
 from apps.shops.models import Shop
@@ -159,7 +160,7 @@ class ShopifyScopedSyncTests(TestCase):
         }
 
         orders = [
-            OrderSyncService(shop=shop).sync_order(payload)
+            OrderSyncService(shop=shop).sync_order_data(order_from_webhook(payload)).order
             for shop in self.shops
         ]
 

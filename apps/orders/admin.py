@@ -3,7 +3,20 @@ from django.contrib import admin
 from .models import Order, OrderItem
 
 
-class OrderItemInline(admin.TabularInline):
+class ShopifyMirrorAdmin:
+    """View only: orders are created, changed and deleted in Shopify (V2-22)."""
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class OrderItemInline(ShopifyMirrorAdmin, admin.TabularInline):
     model = OrderItem
     extra = 0
 
@@ -16,50 +29,47 @@ class OrderItemInline(admin.TabularInline):
         "unit_price",
         "subtotal_display",
     )
-
-    readonly_fields = (
-        "subtotal_display",
-    )
-
-    autocomplete_fields = (
-        "variant",
-    )
+    readonly_fields = ("subtotal_display",)
 
     @admin.display(description="Subtotal")
     def subtotal_display(self, obj):
-        if not obj or not obj.pk:
-            return "-"
-
         return obj.subtotal
 
 
 @admin.register(Order)
-class OrderAdmin(admin.ModelAdmin):
+class OrderAdmin(ShopifyMirrorAdmin, admin.ModelAdmin):
 
     list_display = (
-        "shopify_order_id",
+        "__str__",
+        "shop",
         "customer_email",
         "status",
+        "financial_status",
+        "fulfillment_status",
         "total",
+        "currency",
         "items_count",
-        "created_at",
+        "is_deleted",
+        "shopify_created_at",
     )
 
+    # Soft-deleted orders stay visible here (filter "is deleted").
     list_filter = (
+        "is_deleted",
+        "shop",
         "status",
-        "created_at",
+        "financial_status",
+        "fulfillment_status",
+        "shopify_created_at",
     )
 
     search_fields = (
+        "name",
         "shopify_order_id",
         "customer_email",
     )
 
-    readonly_fields = (
-        "shopify_order_id",
-        "created_at",
-        "updated_at",
-    )
+    list_select_related = ("shop",)
 
     inlines = [
         OrderItemInline,
@@ -71,7 +81,7 @@ class OrderAdmin(admin.ModelAdmin):
 
 
 @admin.register(OrderItem)
-class OrderItemAdmin(admin.ModelAdmin):
+class OrderItemAdmin(ShopifyMirrorAdmin, admin.ModelAdmin):
 
     list_display = (
         "order",
@@ -85,6 +95,7 @@ class OrderItemAdmin(admin.ModelAdmin):
     )
 
     search_fields = (
+        "order__name",
         "order__shopify_order_id",
         "variant__sku",
         "variant__product__name",

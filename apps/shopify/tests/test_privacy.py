@@ -232,7 +232,7 @@ class RetentionCommandTests(PrivacyFixtureMixin, TestCase):
         super().setUp()
         long_ago = timezone.now() - timedelta(days=400)
         Order.objects.filter(pk__in=[self.order.pk, self.unrelated.pk]).update(
-            created_at=long_ago
+            shopify_created_at=long_ago
         )
         self.old_event = self.event("orders/create", {"id": 1001, "email": "jane@example.com"})
         ShopifyWebhookEvent.objects.filter(pk=self.old_event.pk).update(received_at=long_ago)

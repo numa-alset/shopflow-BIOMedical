@@ -135,7 +135,7 @@ function RevenueChart({ orders }: { orders: Order[] }) {
     });
     orders.forEach((order) => {
       if (order.status === "cancelled") return;
-      const created = new Date(order.created_at);
+      const created = new Date(order.shopify_created_at);
       created.setHours(0, 0, 0, 0);
       const day = days.find((entry) => entry.date.getTime() === created.getTime());
       if (day) day.total += Number(order.total) || 0;

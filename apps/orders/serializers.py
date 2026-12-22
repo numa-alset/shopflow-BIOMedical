@@ -52,20 +52,17 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "shopify_order_id",
+            "name",
             "customer_email",
             "currency",
             "status",
+            "financial_status",
+            "fulfillment_status",
+            "cancelled_at",
             "total",
             "items",
+            "shopify_created_at",
+            "shopify_updated_at",
             "created_at",
         ]
-
-        read_only_fields = [
-            "id",
-            "shopify_order_id",
-            "customer_email",
-            "currency",
-            "status",
-            "total",
-            "created_at",
-        ]
+        read_only_fields = fields

@@ -39,7 +39,8 @@ recommended order for the rest.
 | V2-21 Monitoring, metrics, tracing | In review | Prometheus `/metrics` (web) + worker endpoint, counters/histograms for webhooks, Shopify API, notifications, state gauges from DB/Redis (dead count, queue depth), OpenTelemetry (opt-in) with correlation IDs, Grafana dashboard + 8 alert rules, compose `monitoring` profile |
 | V2-36 Frontend management dashboard | In review | pages for webhook events (stats, filters, drawer, replay one/selected/all dead), stock alerts + inline minimum stock, notifications + routing rules, reconciliation (history, run now), shop connection + subscriptions (test, disconnect, sync), audit log; overview health row and nav badges; read-only for staff; OpenAPI-generated types with a CI contract check + build |
 | V2-37 Pre-deploy fixes | In review | negative stock accepted (oversold alert, tracked/policy), resilient + nightly catalog sync, sync on connect + "Sync now", race fix product vs inventory events, add stores from the dashboard, `check_shop_scoping`, Oracle deployment guide |
-| Everything else | V3 | V2-08, V2-22, V2-30, V2-31 (rest), V2-32, V2-33 |
+| V2-22 Orders mirror Shopify | In review | `orders/updated` + `orders/delete`, Shopify states and dates on orders, full sync on connect / nightly / on demand, view-only admin |
+| Everything else | V3 | V2-08, V2-30, V2-31 (rest), V2-32, V2-33 |
 
 ## Staging review (batch 1)
 

@@ -5,6 +5,7 @@ from django.test import TestCase
 
 from apps.orders.models import Order
 from apps.products.models import Product, ProductVariant
+from apps.shopify.services.order_payloads import order_from_webhook
 from apps.shopify.services.order_sync import OrderSyncService
 from apps.shops.models import Shop
 
@@ -31,6 +32,10 @@ class OrderSyncServiceTests(TestCase):
             ],
         }
 
+    def sync(self, payload, shop=None):
+        service = OrderSyncService(shop=shop) if shop else self.service
+        return service.sync_order_data(order_from_webhook(payload)).order
+
     def test_syncs_order_and_matches_local_variant(self):
         product = Product.objects.create(
             shop=self.shop,
@@ -46,7 +51,7 @@ class OrderSyncServiceTests(TestCase):
             price=Decimal("15.00"),
         )
 
-        order = self.service.sync_order(self.payload)
+        order = self.sync(self.payload)
         item = order.items.get()
 
         self.assertEqual(order.shopify_order_id, "gid://shopify/Order/456")
@@ -67,7 +72,7 @@ class OrderSyncServiceTests(TestCase):
             "apps.shopify.services.order_sync",
             level="WARNING",
         ) as logs:
-            order = self.service.sync_order(self.payload)
+            order = self.sync(self.payload)
 
         item = order.items.get()
 
@@ -79,7 +84,7 @@ class OrderSyncServiceTests(TestCase):
         payload = {**self.payload, "total_price": "-1.00"}
 
         with self.assertRaises(ValidationError):
-            self.service.sync_order(payload)
+            self.sync(payload)
 
     def test_rejects_negative_line_item_price(self):
         payload = {
@@ -90,17 +95,17 @@ class OrderSyncServiceTests(TestCase):
         }
 
         with self.assertRaises(ValidationError):
-            self.service.sync_order(payload)
+            self.sync(payload)
 
     def test_validates_customer_email_with_django_field(self):
         payload = {**self.payload, "email": "not-an-email"}
 
         with self.assertRaises(ValidationError):
-            self.service.sync_order(payload)
+            self.sync(payload)
 
     def test_repeated_sync_does_not_duplicate_order_or_items(self):
-        first_order = self.service.sync_order(self.payload)
-        second_order = self.service.sync_order(self.payload)
+        first_order = self.sync(self.payload)
+        second_order = self.sync(self.payload)
 
         self.assertEqual(first_order.pk, second_order.pk)
         self.assertEqual(Order.objects.count(), 1)
@@ -112,8 +117,8 @@ class OrderSyncServiceTests(TestCase):
 
     def test_same_order_id_in_two_shops_creates_two_orders(self):
         other_shop = Shop.objects.create(name="Second", domain="second-shop")
-        self.service.sync_order(self.payload)
-        OrderSyncService(shop=other_shop).sync_order(self.payload)
+        self.sync(self.payload)
+        self.sync(self.payload, shop=other_shop)
 
         self.assertEqual(Order.objects.count(), 2)
         self.assertEqual(Order.objects.filter(shop=other_shop).count(), 1)

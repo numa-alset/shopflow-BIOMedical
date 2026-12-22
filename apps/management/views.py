@@ -50,6 +50,7 @@ from apps.shopify.models import ShopifyWebhookEvent, WebhookEventStatus, Webhook
 from apps.shopify.services import webhook_events
 from apps.shops.models import ShopMembership
 from apps.shops.permissions import ShopMembershipPermission, ShopWritePermission
+from apps.shops.services import queue_catalog_sync, queue_order_sync
 
 logger = logging.getLogger(__name__)
 
@@ -378,25 +379,42 @@ class ShopStatusView(APIView):
         return Response(ShopStatusSerializer(request.shop).data)
 
 
-@extend_schema(parameters=[SHOP_ID_PARAM])
-class CatalogSyncView(APIView):
-    """``POST``: queue a full catalog sync of the shop now (V2-37, owners/admins, audited).
-    It also runs every night at 01:45 UTC."""
+class QueueSyncView(APIView):
+    """Base for "sync now" endpoints: 409 unless the shop is connected, else 202."""
 
     permission_classes = [ShopWritePermission]
 
+    def queue(self, shop, actor):
+        raise NotImplementedError
+
     @extend_schema(request=None, responses={202: None})
     def post(self, request):
-        from apps.shops.services import queue_catalog_sync
-
         shop = request.shop
         if shop.shopify_connection_status != shop.ShopifyConnectionStatus.CONNECTED:
             return Response(
                 {"detail": "The shop is not connected to Shopify."},
                 status=status.HTTP_409_CONFLICT,
             )
-        queue_catalog_sync(shop, actor=request.user)
+        self.queue(shop, request.user)
         return Response({"queued": True}, status=status.HTTP_202_ACCEPTED)
+
+
+@extend_schema(parameters=[SHOP_ID_PARAM])
+class CatalogSyncView(QueueSyncView):
+    """``POST``: queue a full catalog sync of the shop now (V2-37, owners/admins, audited).
+    It also runs every night at 01:45 UTC."""
+
+    def queue(self, shop, actor):
+        queue_catalog_sync(shop, actor=actor)
+
+
+@extend_schema(parameters=[SHOP_ID_PARAM])
+class OrderSyncView(QueueSyncView):
+    """``POST``: queue a full order sync of the shop now (V2-22, owners/admins, audited).
+    It also runs every night at 02:10 UTC."""
+
+    def queue(self, shop, actor):
+        queue_order_sync(shop, actor=actor)
 
 
 # --------------------------------------------------------------------------- audit

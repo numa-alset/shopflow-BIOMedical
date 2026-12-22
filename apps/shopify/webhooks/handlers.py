@@ -11,13 +11,16 @@ from apps.shopify.constants import (
     CUSTOMERS_REDACT_TOPIC,
     INVENTORY_LEVELS_UPDATE_TOPIC,
     ORDERS_CREATE_TOPIC,
+    ORDERS_DELETE_TOPIC,
+    ORDERS_UPDATED_TOPIC,
     PRODUCT_CREATE_TOPIC,
     PRODUCT_DELETE_TOPIC,
     PRODUCT_UPDATE_TOPIC,
     SHOP_REDACT_TOPIC,
 )
 from apps.shopify.services.inventory_sync import sync_inventory_level
-from apps.shopify.services.order_sync import OrderSyncService
+from apps.shopify.services.order_payloads import order_from_webhook, order_id_from_webhook
+from apps.shopify.services.order_sync import OrderSyncService, soft_delete_order
 from apps.shopify.services.privacy import (
     handle_customers_data_request,
     handle_customers_redact,
@@ -89,8 +92,11 @@ def process_webhook_event(event):
         elif event.topic == INVENTORY_LEVELS_UPDATE_TOPIC:
             return handle_inventory_update(event)
 
-        elif event.topic == ORDERS_CREATE_TOPIC:
-            return handle_order_create(event)
+        elif event.topic in (ORDERS_CREATE_TOPIC, ORDERS_UPDATED_TOPIC):
+            return handle_order_change(event)
+
+        elif event.topic == ORDERS_DELETE_TOPIC:
+            return handle_order_delete(event)
 
         elif event.topic == APP_UNINSTALLED_TOPIC:
             return handle_app_uninstalled(event)
@@ -127,26 +133,23 @@ def handle_app_uninstalled(event):
     return {"action": "uninstalled", "shop": shop.pk}
 
 
-def handle_order_create(event):
+def handle_order_change(event):
+    """orders/create and orders/updated: store the order from the payload (V2-22).
+
+    The payload is the complete order, so no API call is needed. An update for an
+    order we don't have (its create event was lost) creates it; an older delivery
+    than what is stored is skipped.
     """
-    Handle a newly created Shopify order.
-    """
-
-    logger.info(
-        "Synchronizing Shopify order from webhook event %s",
-        event.id,
+    order, action = OrderSyncService(shop=event.shop).sync_order_data(
+        order_from_webhook(event.payload)
     )
+    logger.info("Order %s %s", order.shopify_order_id, action)
+    return {"action": action, "order": order.shopify_order_id}
 
-    service = OrderSyncService(shop=event.shop)
 
-    order = service.sync_order(event.payload)
-
-    logger.info(
-        "Shopify order synchronized successfully: %s",
-        order.shopify_order_id,
-    )
-
-    return order
+def handle_order_delete(event):
+    """orders/delete: soft-delete the order. The payload only carries its ID."""
+    return soft_delete_order(event.shop, order_id_from_webhook(event.payload))
 
 
 def handle_product_create(event):

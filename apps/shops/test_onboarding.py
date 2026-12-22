@@ -16,6 +16,7 @@ from .services import create_shop
 URL = "/api/shops/"
 CHECK = "apps.shops.services.check_shop_connection"
 QUEUE = "apps.shopify.tasks.sync_catalog_shop.delay"
+ORDER_QUEUE = "apps.shopify.tasks.sync_orders_shop.delay"
 
 
 def connect(shop, actor=None):
@@ -102,8 +103,9 @@ class ConnectQueuesCatalogSyncTests(TestCase):
     def setUp(self):
         self.owner = get_user_model().objects.create(username="owner", is_staff=True)
 
+    @patch(ORDER_QUEUE)
     @patch(QUEUE)
-    def test_becoming_connected_queues_a_catalog_sync(self, delay):
+    def test_becoming_connected_queues_the_first_catalog_and_order_sync(self, delay, orders):
         from .services import check_shop_connection
 
         shop = Shop.objects.create(name="S", domain="queue.myshopify.com")
@@ -113,12 +115,15 @@ class ConnectQueuesCatalogSyncTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 check_shop_connection(shop, client=client, actor=self.owner)
             delay.assert_called_once_with(shop.pk, actor_id=self.owner.pk)
+            orders.assert_called_once_with(shop.pk, actor_id=self.owner.pk)
 
             # Already connected: testing again queues nothing.
             delay.reset_mock()
+            orders.reset_mock()
             with self.captureOnCommitCallbacks(execute=True):
                 check_shop_connection(shop, client=client, actor=self.owner)
             delay.assert_not_called()
+            orders.assert_not_called()
 
     @patch(QUEUE, side_effect=ConnectionError("redis down"))
     def test_broker_down_does_not_fail_adding_a_store(self, delay):

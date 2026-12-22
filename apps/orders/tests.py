@@ -1,9 +1,11 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -117,3 +119,63 @@ class OrderListAPITests(APITestCase):
         response = self.client.get(self.url, {"shop_id": self.other_shop.pk})
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_newest_shopify_order_first_and_deleted_orders_hidden(self):
+        user = get_user_model().objects.create_user(username="reader", password="test-password")
+        ShopMembership.objects.create(user=user, shop=self.shop, role=ShopMembership.Role.STAFF)
+        self.client.force_authenticate(user=user)
+        # Imported later than the order from setUp, but placed long before it.
+        Order.objects.create(
+            shopify_order_id="imported", shop=self.shop, name="#1001", financial_status="paid",
+            fulfillment_status="unfulfilled",
+            shopify_created_at=timezone.now() - timedelta(days=30),
+        )
+        Order.objects.create(shopify_order_id="gone", shop=self.shop, is_deleted=True)
+
+        results = self.client.get(self.url).data["results"]
+
+        self.assertEqual(
+            [order["shopify_order_id"] for order in results], ["order-security-test", "imported"]
+        )
+        self.assertEqual(results[1]["name"], "#1001")
+        self.assertEqual(results[1]["financial_status"], "paid")
+        self.assertEqual(results[1]["fulfillment_status"], "unfulfilled")
+        self.assertIn("shopify_created_at", results[1])
+
+
+class OrderAdminTests(TestCase):
+    """Orders come from Shopify only: the admin shows them, nothing more."""
+
+    def setUp(self):
+        self.client.force_login(
+            get_user_model().objects.create_superuser(username="root", password="test-password")
+        )
+        shop = Shop.objects.create(name="Admin Shop", domain="admin-shop.myshopify.com")
+        self.order = Order.objects.create(
+            shopify_order_id="gid://shopify/Order/1", shop=shop, total=Decimal("25.00")
+        )
+        self.item = OrderItem.objects.create(
+            order=self.order, quantity=1, unit_price=Decimal("25.00")
+        )
+
+    def test_orders_and_items_can_be_viewed(self):
+        for name, pk in (("order", self.order.pk), ("orderitem", self.item.pk)):
+            with self.subTest(model=name):
+                self.assertEqual(
+                    self.client.get(reverse(f"admin:orders_{name}_changelist")).status_code, 200
+                )
+                page = self.client.get(reverse(f"admin:orders_{name}_change", args=[pk]))
+                self.assertEqual(page.status_code, 200)
+                self.assertNotContains(page, 'name="_save"')
+
+    def test_orders_and_items_cannot_be_added_changed_or_deleted(self):
+        for name, pk in (("order", self.order.pk), ("orderitem", self.item.pk)):
+            with self.subTest(model=name):
+                self.assertEqual(
+                    self.client.get(reverse(f"admin:orders_{name}_add")).status_code, 403
+                )
+                change = reverse(f"admin:orders_{name}_change", args=[pk])
+                self.assertEqual(self.client.post(change, {"quantity": 5}).status_code, 403)
+                delete = reverse(f"admin:orders_{name}_delete", args=[pk])
+                self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
+        self.assertTrue(OrderItem.objects.filter(pk=self.item.pk, quantity=1).exists())

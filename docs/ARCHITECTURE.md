@@ -445,6 +445,7 @@ Keys that look like credentials (`token`, `secret`, `password`, `api_key`, …) 
 | `membership.added` · `membership.role_changed` · `membership.removed` | `apps.shops.services` (admin) |
 | `variant.minimum_stock_changed` | `update_variant_minimum_stock` (API, admin) |
 | `catalog.sync` | `run_manual_sync` (`sync_shopify_products`) |
+| `orders.sync` | `run_manual_order_sync` (`sync_shopify_orders`, dashboard, connect) |
 | `webhook_event.replayed` | `webhook_events.requeue` (admin, `replay_webhook_events`) |
 
 | `webhook_subscriptions.synced` | `sync_subscriptions` (connect, command) |

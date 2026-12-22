@@ -428,3 +428,24 @@ class CatalogSyncApiTests(ManagementAPITestCase):
         self.as_("owner")
         self.assertEqual(self.client.post(f"{BASE}/shop/sync-catalog/").status_code, 409)
         delay.assert_not_called()
+
+
+class OrderSyncApiTests(ManagementAPITestCase):
+    @patch("apps.shopify.tasks.sync_orders_shop.delay")
+    def test_admin_queues_an_order_sync(self, delay):
+        self.as_("admin")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(f"{BASE}/shop/sync-orders/")
+        self.assertEqual(response.status_code, 202)
+        delay.assert_called_once_with(self.shop.pk, actor_id=self.users["admin"].pk)
+
+    @patch("apps.shopify.tasks.sync_orders_shop.delay")
+    def test_staff_cannot_and_disconnected_shop_refuses(self, delay):
+        self.as_("staff")
+        self.assertEqual(self.client.post(f"{BASE}/shop/sync-orders/").status_code, 403)
+        Shop.objects.filter(pk=self.shop.pk).update(
+            shopify_connection_status=Shop.ShopifyConnectionStatus.ERROR
+        )
+        self.as_("owner")
+        self.assertEqual(self.client.post(f"{BASE}/shop/sync-orders/").status_code, 409)
+        delay.assert_not_called()
