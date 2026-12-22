@@ -90,6 +90,7 @@ export const manage = {
   testConnection: async () => (await api.post<ShopifyConnection>(`${M}/shop/test-connection/`)).data,
   disconnect: async () => (await api.post<{ connected: false }>(`${M}/shop/disconnect/`)).data,
   syncCatalog: async () => (await api.post<{ queued: boolean }>(`${M}/shop/sync-catalog/`)).data,
+  syncOrders: async () => (await api.post<{ queued: boolean }>(`${M}/shop/sync-orders/`)).data,
 
   // Audit log (owners and admins)
   auditLog: (params: QueryParams) => fetchPage<AuditEntry>(`${M}/audit-log/`, params),

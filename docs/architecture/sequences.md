@@ -8,7 +8,7 @@ UML sequence diagrams for the flows that matter most. Participant names match th
 4. [Webhook while Redis is down (sweeper)](#4-webhook-while-redis-is-down-sweeper)
 5. [products/create and products/update](#5-productscreate-and-productsupdate)
 6. [inventory_levels/update](#6-inventory_levelsupdate)
-7. [orders/create](#7-orderscreate)
+7. [orders/create and orders/updated](#7-orderscreate-and-ordersupdated)
 8. [Test connection and first connect](#8-test-connection-and-first-connect)
 9. [Shopify API call with retries and token refresh](#9-shopify-api-call-with-retries-and-token-refresh)
 10. [Nightly inventory reconciliation](#10-nightly-inventory-reconciliation)
@@ -248,29 +248,32 @@ sequenceDiagram
     end
 ```
 
-## 7. orders/create
+## 7. orders/create and orders/updated
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant H as handle_order_create
+    participant H as handle_order_change
+    participant P as order_from_webhook
     participant OS as OrderSyncService(shop)
     participant DB as PostgreSQL
 
-    H->>OS: sync_order(payload)
-    OS->>OS: validate (id, currency, totals, line items)
-    OS->>DB: BEGIN
-    OS->>DB: get_or_create Order (shop, shopify_order_id)
-    alt order already exists (replay / duplicate)
-        OS-->>H: existing order, no items written
-    else new order
-        loop line items
-            OS->>DB: OrderItem with sku/title/price snapshots,<br/>variant link if known (SET_NULL later)
-        end
+    H->>P: payload (the complete order, no API call)
+    P-->>H: OrderData (validated)
+    H->>OS: sync_order_data(data)
+    OS->>DB: BEGIN, get_or_create Order (row locked)
+    alt older than shopify_updated_at, or order deleted
+        OS-->>H: skipped_stale / skipped_deleted
+    else created or updated
+        OS->>DB: states, total, dates (e-mail not on anonymised orders)
+        OS->>DB: items by shopify_line_item_id: add, change quantity, remove<br/>SKU/title/price snapshots are written once
     end
     OS->>DB: COMMIT
     Note over OS: stock is NOT decremented locally:<br/>Shopify already did, an inventory webhook follows
 ```
+
+The full sync (`sync_orders`: connect, nightly, "Sync orders now") reads orders page by page
+through GraphQL (`order_from_graphql`) and stores them through the same `sync_order_data`.
 
 ## 8. Test connection and first connect
 
@@ -306,6 +309,7 @@ sequenceDiagram
             WS->>S: create missing / update wrong URL / delete stale
             WS->>DB: WebhookSubscription rows
             WS->>AU: webhook_subscriptions.synced
+            SS->>SS: queue catalog sync and order sync
         end
         V-->>A: 200 shop info
     end

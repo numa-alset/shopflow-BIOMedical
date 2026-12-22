@@ -163,6 +163,7 @@ flowchart TB
 | Retry policy | `apps/shopify/services/retry_policy.py` | backoff, what is retryable |
 | Shopify client | `apps/shopify/client.py` | tokens, retries, throttling, typed errors |
 | Product sync | `apps/shopify/services/product_sync.py`, `product_payloads.py`, `product_deletion.py` | catalog mirror, soft delete/restore |
+| Order sync | `apps/shopify/services/order_sync.py`, `order_payloads.py` | order mirror: webhooks, full sync, soft delete |
 | Inventory sync | `apps/shopify/services/inventory_sync.py` | one variant per inventory event |
 | Orders | `apps/shopify/services/order_sync.py` | idempotent order import |
 | Reconciliation | `apps/shopify/services/reconciliation.py` | nightly drift repair |

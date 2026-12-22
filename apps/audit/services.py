@@ -48,6 +48,7 @@ class Action:
     MEMBERSHIP_REMOVED = "membership.removed"
     MINIMUM_STOCK_CHANGED = "variant.minimum_stock_changed"
     CATALOG_SYNC = "catalog.sync"
+    ORDER_SYNC = "orders.sync"
     RECONCILIATION_RUN = "inventory.reconciliation_run"
     SUBSCRIPTIONS_SYNCED = "webhook_subscriptions.synced"
     WEBHOOK_EVENT_REPLAYED = "webhook_event.replayed"

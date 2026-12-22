@@ -104,12 +104,12 @@ export function OrdersPage() {
   const query = useQuery({ queryKey: ["orders"], queryFn: fetchOrders });
   const [search, setSearch] = useState("");
   const all = query.data ?? [];
-  const orders = all.filter((order) => matches(`${order.shopify_order_id} ${order.customer_email} ${order.status}`, search));
+  const orders = all.filter((order) => matches(`${order.name} ${order.shopify_order_id} ${order.customer_email} ${order.status} ${order.financial_status} ${order.fulfillment_status}`, search));
   const total = all.filter((order) => order.status !== "cancelled").reduce((sum, order) => sum + (Number(order.total) || 0), 0);
   const pending = all.filter((order) => order.status === "pending" || order.status === "confirmed").length;
   return (
     <>
-      <PageHeading eyebrow="SALES ACTIVITY" title="Orders" description="Your Shopify orders, synced and organized in one place.">
+      <PageHeading eyebrow="SALES ACTIVITY" title="Orders" description="Your orders as synced from Shopify. Orders are created and changed in Shopify.">
         <button className="button button-secondary" onClick={() => void query.refetch()}><RefreshCw size={16} /> Refresh</button>
       </PageHeading>
       <section className="orders-overview">

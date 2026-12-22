@@ -2,6 +2,21 @@
 
 ## [Unreleased] – staging
 
+### Changed (V2-22, orders mirror Shopify like products)
+- Orders are kept current through `orders/updated` and `orders/delete`, not only imported by
+  `orders/create`: payment, fulfillment, cancellation, line items and total follow Shopify.
+  Older deliveries never overwrite newer data, and redacted customer data never comes back.
+- `status` is derived from Shopify's payment and fulfillment states. New order fields: `name`
+  (#1001), `financial_status`, `fulfillment_status`, `cancelled_at`, `shopify_created_at`,
+  `shopify_updated_at`. Lists, the revenue chart and GDPR retention use Shopify's order date.
+- Orders and order items are view-only in the Django admin (no add, change or delete).
+
+### Added (V2-22)
+- Full order sync: after every (re)connection (first import), nightly at 02:10 UTC, "Sync orders
+  now" / `POST /api/manage/shop/sync-orders/`, and `sync_shopify_orders --shop-id N`; audited as
+  `orders.sync`.
+- Line items of products that are not in the catalog yet are linked after the next catalog sync.
+
 ### Fixed (V2-37, before the first deployment)
 - Negative (oversold) stock sent every `products/update` of that product to `dead` and stopped
   the catalog sync; it is now stored like any other quantity.

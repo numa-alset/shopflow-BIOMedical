@@ -76,7 +76,9 @@ class RetentionTaskTests(TestCase):
             shop=shop, shopify_order_id="1", customer_email="old@example.com",
             currency="EUR", total="10.00",
         )
-        Order.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=400))
+        Order.objects.filter(pk=old.pk).update(
+            shopify_created_at=timezone.now() - timedelta(days=400)
+        )
 
         tasks.apply_customer_data_retention.delay()
 

@@ -126,13 +126,13 @@ def handle_customers_data_request(event):
     orders = list(
         _customer_orders(event.shop, customer, order_gids)
         .prefetch_related("items")
-        .order_by("created_at", "pk")
+        .order_by("shopify_created_at", "pk")
     )
     export = {
         "orders": [
             {
                 "shopify_order_id": order.shopify_order_id,
-                "created_at": order.created_at.isoformat(),
+                "created_at": order.shopify_created_at.isoformat(),
                 "customer_email": order.customer_email,
                 "status": order.status,
                 "currency": order.currency,
@@ -252,7 +252,7 @@ def apply_retention(*, days=None, export_days=None, dry_run=False, now=None):
     cutoff = now - timedelta(days=days)
 
     orders = Order.objects.filter(
-        created_at__lt=cutoff, customer_anonymized_at__isnull=True
+        shopify_created_at__lt=cutoff, customer_anonymized_at__isnull=True
     ).exclude(customer_email="")
     events = ShopifyWebhookEvent.objects.filter(
         topic__startswith="orders/", received_at__lt=cutoff

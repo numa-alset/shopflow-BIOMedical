@@ -339,6 +339,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/shop/sync-orders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description ``POST``: queue a full order sync of the shop now (V2-22, owners/admins, audited).
+         *     It also runs every night at 02:10 UTC.
+         */
+        post: operations["manage_shop_sync_orders_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/shop/test-connection/": {
         parameters: {
             query?: never;
@@ -562,7 +582,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Orders received from Shopify for the active shop (paginated). */
+        /** @description Read-only orders of the active shop, newest first. Shopify is the source. */
         get: operations["orders_list"];
         put?: never;
         post?: never;
@@ -732,7 +752,7 @@ export interface paths {
          *
          *     ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
          *     the caller becomes its owner, the connection is tested and the first catalog
-         *     sync is queued.
+         *     and order sync are queued.
          */
         get: operations["shops_list"];
         put?: never;
@@ -741,7 +761,7 @@ export interface paths {
          *
          *     ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
          *     the caller becomes its owner, the connection is tested and the first catalog
-         *     sync is queued.
+         *     and order sync are queued.
          */
         post: operations["shops_create"];
         delete?: never;
@@ -893,13 +913,22 @@ export interface components {
         Order: {
             readonly id: number;
             readonly shopify_order_id: string;
+            readonly name: string;
             /** Format: email */
             readonly customer_email: string;
             readonly currency: string;
             readonly status: components["schemas"]["OrderStatusEnum"];
+            readonly financial_status: string;
+            readonly fulfillment_status: string;
+            /** Format: date-time */
+            readonly cancelled_at: string | null;
             /** Format: decimal */
             readonly total: string;
             readonly items: components["schemas"]["OrderItem"][];
+            /** Format: date-time */
+            readonly shopify_created_at: string;
+            /** Format: date-time */
+            readonly shopify_updated_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -1786,6 +1815,27 @@ export interface operations {
         };
     };
     manage_shop_sync_catalog_create: {
+        parameters: {
+            query?: {
+                /** @description Required when you belong to more than one active shop. */
+                shop_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    manage_shop_sync_orders_create: {
         parameters: {
             query?: {
                 /** @description Required when you belong to more than one active shop. */

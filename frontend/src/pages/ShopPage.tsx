@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CircleHelp, KeyRound, PackageSearch, PlugZap, RefreshCw, Store, Unplug, Webhook } from "lucide-react";
+import { Activity, CircleHelp, KeyRound, PackageSearch, PlugZap, RefreshCw, ShoppingBag, Store, Unplug, Webhook } from "lucide-react";
 import { manage } from "../api/endpoints";
 import { useAuth } from "../auth";
 import { AddStoreForm } from "../components/AddStoreForm";
@@ -54,6 +54,12 @@ export function ShopPage() {
     onError: (error) => toast.error(httpStatus(error) === 409 ? "Test the connection first: the shop is not connected." : apiErrorMessage(error)),
   });
 
+  const syncOrders = useMutation({
+    mutationFn: manage.syncOrders,
+    onSuccess: () => toast.success("Order sync queued. Orders update in the next minutes."),
+    onError: (error) => toast.error(httpStatus(error) === 409 ? "Test the connection first: the shop is not connected." : apiErrorMessage(error)),
+  });
+
   if (shop.isLoading) return <LoadingState />;
   if (shop.isError || !shop.data) return <ErrorState message={apiErrorMessage(shop.error)} onRetry={() => void shop.refetch()} />;
   const data = shop.data;
@@ -98,6 +104,18 @@ export function ShopPage() {
         </div>
       </section>
 
+      <section className="panel settings-panel">
+        <div className="list-toolbar">
+          <div>
+            <h2><ShoppingBag size={16} /> Orders</h2>
+            <p>New orders and every later change (payment, fulfillment, cancellation) come from Shopify through webhooks. A full sync also runs every night at 02:10 UTC and after each (re)connection. Shopify shares the last 60 days unless the app has the read_all_orders scope.</p>
+          </div>
+          {canManage ? (
+            <button className="button button-secondary" disabled={syncOrders.isPending || data.connection_status !== "connected"} title={data.connection_status === "connected" ? undefined : "Test the connection first"} onClick={() => syncOrders.mutate()}>{syncOrders.isPending ? <span className="spinner spinner-small" /> : <RefreshCw size={16} />} Sync orders now</button>
+          ) : <ReadOnlyHint />}
+        </div>
+      </section>
+
       <section className="panel list-panel">
         <div className="list-toolbar">
           <div>
@@ -130,7 +148,7 @@ export function ShopPage() {
         <section className="panel settings-panel">
           <div className="settings-title"><span className="shopify-mark"><Store size={18} /></span><div><h2>Add another store</h2><p>Stores of the same Shopify organization share the app credentials. Switch between stores with the shop selector.</p></div></div>
           <AddStoreForm onAdded={(result) => {
-            if (result.catalog_sync_queued) toast.success(`${result.shop.name} is connected. The first catalog sync is running.`);
+            if (result.catalog_sync_queued) toast.success(`${result.shop.name} is connected. The first catalog and order sync is running.`);
             else toast.error(`${result.shop.name} was added, but the connection failed: ${result.connection_error || "unknown error"}. Install the app on the store, then test the connection.`);
             selectShop(result.shop.id);
           }} />

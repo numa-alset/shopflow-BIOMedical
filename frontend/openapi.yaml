@@ -585,6 +585,25 @@ paths:
       responses:
         '202':
           description: No response body
+  /api/manage/shop/sync-orders/:
+    post:
+      operationId: manage_shop_sync_orders_create
+      description: |-
+        ``POST``: queue a full order sync of the shop now (V2-22, owners/admins, audited).
+        It also runs every night at 02:10 UTC.
+      parameters:
+      - in: query
+        name: shop_id
+        schema:
+          type: integer
+        description: Required when you belong to more than one active shop.
+      tags:
+      - manage
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          description: No response body
   /api/manage/shop/test-connection/:
     post:
       operationId: manage_shop_test_connection_create
@@ -961,7 +980,8 @@ paths:
   /api/orders/:
     get:
       operationId: orders_list
-      description: Orders received from Shopify for the active shop (paginated).
+      description: Read-only orders of the active shop, newest first. Shopify is the
+        source.
       parameters:
       - name: ordering
         required: false
@@ -1220,7 +1240,7 @@ paths:
 
         ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
         the caller becomes its owner, the connection is tested and the first catalog
-        sync is queued.
+        and order sync are queued.
       parameters:
       - name: ordering
         required: false
@@ -1254,7 +1274,7 @@ paths:
 
         ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
         the caller becomes its owner, the connection is tested and the first catalog
-        sync is queued.
+        and order sync are queued.
       tags:
       - shops
       requestBody:
@@ -1614,6 +1634,9 @@ components:
         shopify_order_id:
           type: string
           readOnly: true
+        name:
+          type: string
+          readOnly: true
         customer_email:
           type: string
           format: email
@@ -1625,6 +1648,17 @@ components:
           allOf:
           - $ref: '#/components/schemas/OrderStatusEnum'
           readOnly: true
+        financial_status:
+          type: string
+          readOnly: true
+        fulfillment_status:
+          type: string
+          readOnly: true
+        cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         total:
           type: string
           format: decimal
@@ -1635,17 +1669,32 @@ components:
           items:
             $ref: '#/components/schemas/OrderItem'
           readOnly: true
+        shopify_created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        shopify_updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         created_at:
           type: string
           format: date-time
           readOnly: true
       required:
+      - cancelled_at
       - created_at
       - currency
       - customer_email
+      - financial_status
+      - fulfillment_status
       - id
       - items
+      - name
+      - shopify_created_at
       - shopify_order_id
+      - shopify_updated_at
       - status
       - total
     OrderItem:

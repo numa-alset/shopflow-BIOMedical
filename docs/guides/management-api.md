@@ -73,6 +73,8 @@ serializer, run `npm run api:update` in `frontend/` and commit `openapi.yaml` an
 | GET | `/api/manage/shop/` | connection status, last check, last error, `has_access_token`, subscription health |
 | POST **W** | `/api/manage/shop/test-connection/` | same as `/api/shopify/test-connection/` |
 | POST **W** | `/api/manage/shop/disconnect/` | same as `/api/shopify/disconnect/` |
+| POST **W** | `/api/manage/shop/sync-catalog/` | queue a full catalog sync (202; 409 when not connected) |
+| POST **W** | `/api/manage/shop/sync-orders/` | queue a full order sync (202; 409 when not connected) |
 
 ### Audit log (V2-20)
 

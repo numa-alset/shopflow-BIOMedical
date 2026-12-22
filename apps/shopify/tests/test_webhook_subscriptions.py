@@ -196,7 +196,7 @@ class SyncSubscriptionsTests(TestCase):
         summary = sync_subscriptions(self.shop, client=shopify)
 
         self.assertEqual(len(summary["unchanged"]), len(REQUIRED_WEBHOOK_TOPICS))
-        self.assertEqual(len(shopify.mutations("list")), 3)
+        self.assertEqual(len(shopify.mutations("list")), len(REQUIRED_WEBHOOK_TOPICS) / 2)
 
     def test_one_failing_topic_does_not_stop_the_others(self):
         shopify = FakeShopify([])

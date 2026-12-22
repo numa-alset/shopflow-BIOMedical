@@ -4,7 +4,7 @@ import { Check, Pencil, X } from "lucide-react";
 import { manage } from "../api/endpoints";
 import type { Order, ProductVariant } from "../api/types";
 import { apiErrorMessage } from "../lib/errors";
-import { formatCurrency, formatDate, orderNumber } from "../lib/format";
+import { formatCurrency, formatDate, humanize, orderNumber } from "../lib/format";
 import { useToast } from "./toast";
 import { EmptyState, StatusPill } from "./ui";
 
@@ -44,10 +44,10 @@ export function OrdersTable({ orders }: { orders: Order[] }) {
       <table>
         <thead><tr><th>ORDER</th><th>CUSTOMER</th><th>DATE</th><th>STATUS</th><th className="align-right">TOTAL</th></tr></thead>
         <tbody>{orders.map((order) => <tr key={order.id}>
-          <td><span className="order-number">#{orderNumber(order.shopify_order_id)}</span><small className="cell-subtitle">{order.items.length} {order.items.length === 1 ? "item" : "items"}</small></td>
+          <td><span className="order-number">{order.name || `#${orderNumber(order.shopify_order_id)}`}</span><small className="cell-subtitle">{order.items.length} {order.items.length === 1 ? "item" : "items"}</small></td>
           <td><span className="customer-email">{order.customer_email || "Guest customer"}</span></td>
-          <td className="date-cell">{formatDate(order.created_at)}</td>
-          <td><StatusPill status={order.status} /></td>
+          <td className="date-cell">{formatDate(order.shopify_created_at)}</td>
+          <td><StatusPill status={order.status} />{order.financial_status && <small className="cell-subtitle">{humanize(order.financial_status)} · {humanize(order.fulfillment_status).toLowerCase()}</small>}</td>
           <td className="align-right amount-cell">{formatCurrency(order.total, order.currency)}</td>
         </tr>)}</tbody>
       </table>

@@ -31,6 +31,7 @@ urlpatterns = [
     ),
     path("shop/disconnect/", ShopifyDisconnectView.as_view(), name="manage-shop-disconnect"),
     path("shop/sync-catalog/", views.CatalogSyncView.as_view(), name="manage-shop-sync-catalog"),
+    path("shop/sync-orders/", views.OrderSyncView.as_view(), name="manage-shop-sync-orders"),
     path(
         "variants/<int:variant_id>/minimum-stock/",
         views.VariantMinimumStockView.as_view(),

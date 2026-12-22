@@ -22,8 +22,9 @@ removes them (V2-17, V2-28).
 `shopify.apply_customer_data_retention`, daily from Celery Beat at 04:00 UTC (by hand:
 `python manage.py apply_customer_data_retention [--dry-run]`):
 
-- Orders older than `CUSTOMER_DATA_RETENTION_DAYS` (default 365): `customer_email` is cleared
-  and `customer_anonymized_at` is set. Totals and order lines stay.
+- Orders placed more than `CUSTOMER_DATA_RETENTION_DAYS` ago (default 365, Shopify's order
+  date): `customer_email` is cleared and `customer_anonymized_at` is set. Totals and order
+  lines stay. The order sync never writes an e-mail back to an anonymised order.
 - Stored `orders/*` webhook payloads older than that become `{"id": <order id>, "redacted": true}`.
 - Data-request exports older than `PRIVACY_EXPORT_RETENTION_DAYS` (default 30) are cleared.
 - `--dry-run` only counts. Running it again changes nothing.

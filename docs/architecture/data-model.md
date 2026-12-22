@@ -87,16 +87,25 @@ erDiagram
         int id PK
         int shop_id FK
         string shopify_order_id
+        string name "e.g. #1001"
         string customer_email "PII, redactable"
         datetime customer_anonymized_at
         string currency
-        string status
+        string status "derived from Shopify's states"
+        string financial_status
+        string fulfillment_status
+        datetime cancelled_at
         decimal total
+        datetime shopify_created_at "order date"
+        datetime shopify_updated_at "older data is never applied"
+        bool is_deleted
+        datetime deleted_at
     }
     ORDER_ITEM {
         int id PK
         int order_id FK
         int variant_id FK "nullable"
+        string shopify_line_item_id
         string shopify_variant_id
         string sku_snapshot
         string product_title_snapshot
@@ -388,6 +397,7 @@ classDiagram
 | `Product` | unique `(shop, shopify_product_id)`, unique `(shop, slug)` | idempotent `update_or_create`; deleted products get `<slug>-deleted-<pk>` |
 | `ProductVariant` | unique `(shop, shopify_variant_id)`, unique `(shop, shopify_inventory_item_id)` (when set) | idempotent sync; inventory webhooks look variants up by inventory item |
 | `Order` | unique `(shop, shopify_order_id)` | replayed `orders/create` never duplicates |
+| `OrderItem` | unique `(order, shopify_line_item_id)` (when set) | updates change items in place |
 | `ShopifyWebhookEvent` | unique `(shop, webhook_id)`; index `(status, next_attempt_at)` | dedupe Shopify retries; fast "what is due?" query |
 | `WebhookSubscription` | unique `(shop, topic)` | one row per required topic |
 | `InventoryMovement` | index `(shop, variant, created_at)` | history per variant |

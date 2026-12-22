@@ -52,9 +52,10 @@ def check_shop_connection(shop, client=None, *, actor=None):
     _audit_connection_test(shop, actor, before, succeeded=True)
     if before["connection_status"] != Shop.ShopifyConnectionStatus.CONNECTED:
         _sync_subscriptions_on_connect(shop, client, actor)
-        # Just (re)connected: bring the catalog up to date now instead of waiting for
-        # the nightly sync (a brand-new store has no products yet). V2-37.
+        # Just (re)connected: bring catalog (V2-37) and orders (V2-22) up to date now
+        # instead of waiting for the nightly syncs (a brand-new store has neither yet).
         queue_catalog_sync(shop, actor=actor)
+        queue_order_sync(shop, actor=actor)
     return shopify_shop
 
 
@@ -169,7 +170,7 @@ def create_shop(*, name, domain, owner, actor=None):
 
     Steps: save the shop and the owner membership (audited), test the Shopify
     connection (on success webhook subscriptions are created, V2-16), then
-    queue the first catalog sync on the ``sync`` queue (``check_shop_connection``
+    queue the first catalog and order sync on the ``sync`` queue (``check_shop_connection``
     does that for every shop that becomes connected).
 
     A failed connection test does not undo the shop: it stays with status
@@ -212,14 +213,25 @@ def queue_catalog_sync(shop, *, actor=None):
     """Queue a full catalog sync of ``shop`` (after the current transaction commits)."""
     from apps.shopify.tasks import sync_catalog_shop
 
+    _queue_sync(sync_catalog_shop, shop, actor)
+
+
+def queue_order_sync(shop, *, actor=None):
+    """Queue a full order sync of ``shop`` (after the current transaction commits)."""
+    from apps.shopify.tasks import sync_orders_shop
+
+    _queue_sync(sync_orders_shop, shop, actor)
+
+
+def _queue_sync(task, shop, actor):
     actor_id = getattr(actor, "pk", None)
 
     def send():
         try:
-            sync_catalog_shop.delay(shop.pk, actor_id=actor_id)
+            task.delay(shop.pk, actor_id=actor_id)
         except Exception:
             # Broker down: never fail the request for it; the nightly sync catches up.
-            logger.exception("Could not queue the catalog sync for shop %s", shop.pk)
+            logger.exception("Could not queue %s for shop %s", task.name, shop.pk)
 
     transaction.on_commit(send)
 

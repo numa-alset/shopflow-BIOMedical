@@ -203,10 +203,11 @@ grant. No OAuth install flow.
    **Shop membership** with you as `owner`.
 5. In the dashboard's Settings page click **Test connection**. On the first success ShopFlow
    creates the webhook subscriptions (products, inventory, orders, `app/uninstalled`).
-6. Import the catalog and check the subscriptions:
+6. Import the catalog and orders, and check the subscriptions:
 
    ```bash
    python manage.py sync_shopify_products --shop-id 1
+   python manage.py sync_shopify_orders --shop-id 1
    python manage.py sync_webhook_subscriptions --shop-id 1     # repair / verify
    python manage.py refresh_stock_alerts --shop-id 1           # open alerts for already-low variants
    ```
@@ -225,6 +226,7 @@ you change `SHOPIFY_WEBHOOK_BASE_URL`; it fixes the callback URLs in place.
 | --- | --- |
 | `seed_demo_data --username U --password P` | demo shop, user, the assignment's four products (offline, idempotent) |
 | `sync_shopify_products --shop-id N` | full catalog import (audited as `catalog.sync`) |
+| `sync_shopify_orders --shop-id N` | full order import (audited as `orders.sync`) |
 | `sync_webhook_subscriptions --shop-id N \| --all` | create missing, fix wrong URLs, delete stale subscriptions |
 | `register_shopify_webhooks` | deprecated alias of the above |
 | `process_shopify_webhooks [--watch]` | polling fallback worker when Celery is down |

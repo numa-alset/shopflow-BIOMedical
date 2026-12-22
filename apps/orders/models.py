@@ -1,9 +1,11 @@
 from django.db import models
+from django.utils import timezone
 
-from apps.products.models import ProductVariant
+from apps.products.models import ProductVariant, SoftDeleteQuerySet
 
 
 class Order(models.Model):
+    """Mirror of a Shopify order (V2-22). Written only by ``OrderSyncService``."""
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -16,6 +18,9 @@ class Order(models.Model):
         max_length=100,
     )
 
+    # The number merchants know, e.g. "#1001".
+    name = models.CharField(max_length=50, blank=True)
+
     customer_email = models.EmailField(blank=True)
     # Set when customer data was removed (customers/redact or retention, V2-29).
     customer_anonymized_at = models.DateTimeField(null=True, blank=True)
@@ -25,17 +30,30 @@ class Order(models.Model):
         default="EUR",
     )
 
+    # Derived from the three Shopify fields below (see OrderData.status).
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
         default=Status.PENDING,
     )
 
+    # Shopify's own states in lower case, e.g. "paid", "partially_fulfilled".
+    financial_status = models.CharField(max_length=30, blank=True)
+    fulfillment_status = models.CharField(max_length=30, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
     total = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         default=0,
     )
+
+    # When the customer ordered. created_at below is when our row was written, which
+    # for an imported order can be much later.
+    shopify_created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    # Shopify's updatedAt from the last applied sync. Older data is never applied.
+    shopify_updated_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -49,8 +67,14 @@ class Order(models.Model):
         related_name="orders",
     )
 
+    # Set by orders/delete. The default manager returns every row; read paths use alive().
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = SoftDeleteQuerySet.as_manager()
+
     class Meta:
-        ordering = ["-created_at"]
+        ordering = ["-shopify_created_at"]
         constraints = [
             models.UniqueConstraint(
                 fields=["shop", "shopify_order_id"],
@@ -65,7 +89,7 @@ class Order(models.Model):
         ]
 
     def __str__(self):
-        return f"Shopify Order {self.shopify_order_id}"
+        return f"Shopify Order {self.name or self.shopify_order_id}"
 
 
 class OrderItem(models.Model):
@@ -75,6 +99,9 @@ class OrderItem(models.Model):
         on_delete=models.CASCADE,
         related_name="items",
     )
+
+    # Empty only on items stored before V2-22; the next sync fills it.
+    shopify_line_item_id = models.CharField(max_length=100, blank=True)
 
     variant = models.ForeignKey(
         ProductVariant,
@@ -96,6 +123,15 @@ class OrderItem(models.Model):
         max_digits=10,
         decimal_places=2,
     )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "shopify_line_item_id"],
+                condition=~models.Q(shopify_line_item_id=""),
+                name="unique_order_line_item_external_id",
+            ),
+        ]
 
     def __str__(self):
         sku = self.sku_snapshot or (self.variant.sku if self.variant_id else "")

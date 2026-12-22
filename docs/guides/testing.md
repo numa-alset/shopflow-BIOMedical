@@ -6,7 +6,7 @@ How to check the backend locally the same way CI does, plus manual end-to-end ch
 
 ```bash
 source .venv/bin/activate
-python manage.py test                     # 417 tests, ~15 s on SQLite
+python manage.py test                     # 573 tests, ~25 s on SQLite
 ```
 
 - Settings: `config.settings.development`. `manage.py test` turns on
@@ -65,7 +65,7 @@ RUN_SHOPIFY_INTEGRATION_TESTS=1 SHOPIFY_TEST_SHOP_DOMAIN=your-dev-store.myshopif
 | Inventory | `test_inventory_sync.py`, `apps/inventory/tests.py`, `apps/inventory/test_alerts.py` |
 | Reconciliation | `test_reconciliation.py` |
 | Webhook subscriptions | `test_webhook_subscriptions.py` |
-| Orders | `test_order_sync.py` |
+| Orders | `test_order_sync.py`, `test_order_lifecycle.py`, `apps/orders/tests.py` |
 | Privacy (GDPR) | `test_privacy.py` |
 | Audit trail | `apps/audit/tests.py` |
 | Logging, Sentry, health | `apps/common/tests.py`, `test_sentry.py`, `test_health.py` |

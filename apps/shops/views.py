@@ -20,7 +20,7 @@ class ShopListView(ListAPIView):
 
     ``POST`` adds a store of our Shopify organization (staff accounts only, V2-37):
     the caller becomes its owner, the connection is tested and the first catalog
-    sync is queued.
+    and order sync are queued.
     """
 
     serializer_class = ShopMembershipSerializer

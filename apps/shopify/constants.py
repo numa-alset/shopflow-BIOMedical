@@ -5,6 +5,9 @@ PRODUCT_UPDATE_TOPIC = "products/update"
 PRODUCT_DELETE_TOPIC = "products/delete"
 INVENTORY_LEVELS_UPDATE_TOPIC = "inventory_levels/update"
 ORDERS_CREATE_TOPIC = "orders/create"
+# Sent for every later change: payment, fulfillment, cancellation, refund, edit.
+ORDERS_UPDATED_TOPIC = "orders/updated"
+ORDERS_DELETE_TOPIC = "orders/delete"
 APP_UNINSTALLED_TOPIC = "app/uninstalled"
 
 # GDPR compliance topics (V2-29). Accepted even for inactive shops: shop/redact
@@ -26,5 +29,7 @@ REQUIRED_WEBHOOK_TOPICS = (
     "PRODUCTS_DELETE",
     "INVENTORY_LEVELS_UPDATE",
     "ORDERS_CREATE",
+    "ORDERS_UPDATED",
+    "ORDERS_DELETE",
     "APP_UNINSTALLED",
 )

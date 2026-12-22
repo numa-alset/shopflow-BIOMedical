@@ -56,6 +56,8 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
 
 export const WEBHOOK_TOPICS = [
   "orders/create",
+  "orders/updated",
+  "orders/delete",
   "products/create",
   "products/update",
   "products/delete",
